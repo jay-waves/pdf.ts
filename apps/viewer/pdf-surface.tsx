@@ -45,7 +45,7 @@ export function LoadingStatus({ label }: { label: string }) {
 
 
 function createPlugins() {
-  return [stagePlugin({ padding: 10, gap: { px: 10 }, zoom: { mode: 'fit-page' }, minZoom: 0.2, maxZoom: 60, viewUnitsPerPoint: 1 }),
+  return [stagePlugin({ padding: 10, gap: { px: 10 }, zoom: { mode: 'fit-page' }, minZoom: 0.2, maxZoom: 60, viewUnitsPerPoint: 1, panFallback: false }),
     renderPlugin({ format: 'png', tiles: { size: PDF_TILE_SIZE_CSS_PX, quantize: PDF_TILE_SCALES, bleedPx: 2, settleMs: 0, prefetch: { margin: 0, velocityBias: false } } }, { rawPixels: true, cacheBytes: 32 * 1024 * 1024, ...renderEnergyPolicy }),
     interactionPlugin(), selectionPlugin({ color: 'var(--pdf-text-selection-color)' }), actionsPlugin(), linkPlugin(), outlinePlugin(), searchPlugin({ reveal: { align: { y: 0.35 }, behavior: 'smooth' } }),
     annotationPlugin(createAnnotationPluginConfig()), sharedHistoryPlugin(), formPlugin()];
