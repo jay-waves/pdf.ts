@@ -94,7 +94,7 @@ function LoadedPdfDocument({ documentId, stage, presentationPage, ...props }: Su
       className={`viewer${props.panMode ? ' is-pan-mode' : ''}`}
       inert={presentationPage !== null} aria-hidden={presentationPage !== null}
       renderPage={({ pageIndex }) => <>
-        <SearchLayer documentId={documentId} pageIndex={pageIndex} />
+        <SearchLayer />
         <div className="pdf-selection"><SelectionLayer /></div>
         <div className="pdf-annotation-layer"><AnnotationLayer renderers={themeAnnotationRenderers} /></div>
         <FormLayer />

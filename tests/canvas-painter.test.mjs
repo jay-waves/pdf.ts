@@ -1,6 +1,14 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { paintRaster } from '../apps/renderer/canvas-painter.ts';
+import { registerHooks } from 'node:module';
+
+const hooks = registerHooks({
+  resolve(specifier, context, nextResolve) {
+    return nextResolve(specifier === '../shared/pdf-raster' ? `${specifier}.ts` : specifier, context);
+  },
+});
+const { paintRaster } = await import('../apps/renderer/canvas-painter.ts');
+hooks.deregister();
 
 function surface(t) {
   const previous = Object.getOwnPropertyDescriptor(globalThis, 'ImageData');

@@ -158,7 +158,7 @@ function ThumbnailFlow({
   }, [currentPageIndex]);
 
   return (
-    <div className={`h-full overflow-y-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden ${styles.grid}`} ref={scrollRef}>
+    <div className={`h-full overflow-y-auto [scrollbar-width:none] ${styles.grid}`} ref={scrollRef}>
         {items.map((item) => (
           <ThumbnailCard
             key={item.pageIndex}

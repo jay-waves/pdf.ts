@@ -17,8 +17,6 @@
   direction: rtl;
   scrollbar-width: none;
 }
-.stats dd::-webkit-scrollbar,
-.metadata > div:not(.metadataTitle) dd::-webkit-scrollbar { display: none; }
 .stats dd > span,
 .metadata > div:not(.metadataTitle) dd > span { @apply inline-block min-w-max; direction: ltr; }
 .metadata > div { @apply grid min-w-0 grid-cols-[minmax(0,1fr)_auto] gap-4 border-b border-border-subtle py-2; }

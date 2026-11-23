@@ -5,7 +5,7 @@ import { scrollingFixture } from '../support/scrolling-fixture.mjs';
 await withViewer(async (page, errors) => {
   const result = await page.evaluate(async bytes => {
     const { createSharedPdfEngine } = await import('/apps/engine/shared-document-client.ts');
-    const session = createSharedPdfEngine({ defaultFallbackFonts: false });
+    const session = createSharedPdfEngine();
     const doc = await session.engine.open({ kind: 'bytes', bytes: new Uint8Array(bytes), id: 'queue-test' });
     try {
       const { pages } = await doc.pages.list();
@@ -34,7 +34,7 @@ await withViewer(async (page, errors) => {
 await withViewer(async (page, errors) => {
   const result = await page.evaluate(async bytes => {
     const { createSharedPdfEngine } = await import('/apps/engine/shared-document-client.ts');
-    const session = createSharedPdfEngine({ defaultFallbackFonts: false });
+    const session = createSharedPdfEngine();
     const doc = await session.engine.open({ kind: 'bytes', bytes: new Uint8Array(bytes), id: 'bulk-test' });
     try {
       const { pages } = await doc.pages.list();
@@ -60,9 +60,9 @@ await withViewer(async (page, errors) => {
 await withViewer(async (page, errors) => {
   const result = await page.evaluate(async bytes => {
     const { SharedDocumentClient } = await import('/apps/engine/shared-document-client.ts');
-    const { createPdfWorker } = await import('/apps/engine/pdf-worker-transport.ts');
-    const ports = [createPdfWorker(), createPdfWorker()];
-    const clients = ports.map(port => new SharedDocumentClient(port, { defaultFallbackFonts: false }));
+    const { PdfWorkerTransport } = await import('/apps/engine/pdf-worker-transport.ts');
+    const ports = [new PdfWorkerTransport(), new PdfWorkerTransport()];
+    const clients = ports.map(port => new SharedDocumentClient(port));
     clients.forEach(client => client.setIdentity('visibility-scheduling'));
     try {
       const docs = await Promise.all(clients.map((client, index) => client.engine.open({

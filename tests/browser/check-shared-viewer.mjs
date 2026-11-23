@@ -41,8 +41,7 @@ const handleApi = async route => {
   }
   return route.fulfill({ headers: { 'Content-Type': 'application/pdf', 'Content-Length': String(bytes.length), ETag: `"${digest(bytes)}"`, 'Content-Disposition': 'inline; filename="shared.pdf"' }, body: request.method() === 'HEAD' ? undefined : bytes });
 };
-// SharedWorker fetches bypass Playwright routing. Serve the API over real HTTP
-// so both dedicated and shared workers exercise the same draft CAS protocol.
+// SharedWorker fetches bypass Playwright routing. Serve the API over HTTP.
 const server = createServer(async (req, res) => {
   if (req.url.startsWith('/api/documents/shared-ui')) {
     const chunks = []; for await (const chunk of req) chunks.push(chunk);
@@ -63,11 +62,10 @@ const server = createServer(async (req, res) => {
 });
 await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
 const base = `http://127.0.0.1:${server.address().port}`;
-async function open(fallback = false) {
+async function open() {
   const page = await context.newPage();
-  if (fallback) await page.addInitScript(() => { window.SharedWorker = undefined; });
-  await page.goto(`${base}/?launcherDocument=shared-ui`);
-  await page.waitForFunction(() => [...document.querySelectorAll('.pdf-render img, .pdf-render canvas')].some(i => i.tagName === 'CANVAS' ? i.dataset.painted === 'true' : i.complete && i.naturalWidth));
+  await page.goto(`${base}/read/shared-ui`);
+  await page.locator('canvas[data-plane="base"][data-painted="true"]').first().waitFor();
   await page.mouse.move(640, 30);
   const pin = page.getByRole('button', { name: 'Pin toolbar', exact: true });
   if (await pin.getAttribute('aria-pressed') !== 'true') await pin.click();
@@ -126,19 +124,20 @@ try {
   await a.waitForFunction(() => !document.title.startsWith('*'));
   await b.waitForFunction(() => !document.title.startsWith('*'));
   assert.equal(writes, 2);
-  const pictureStamp = () => { const el = document.querySelector('.pdf-render img, .pdf-render canvas'); return el?.getAttribute('src') ?? el?.getAttribute('data-paint-version'); };
+  const pictureStamp = () => document.querySelector('canvas[data-plane="base"]')?.getAttribute('data-paint-version');
   const beforeTheme = await b.evaluate(pictureStamp);
   await a.getByRole('button', { name: 'Dark theme', exact: true }).click();
   await b.waitForFunction(() => document.documentElement.dataset.viewerColorMode === 'dark');
-  await b.waitForFunction(stamp => { const el = document.querySelector('.pdf-render img, .pdf-render canvas'); return (el?.getAttribute('src') ?? el?.getAttribute('data-paint-version')) !== stamp; }, beforeTheme);
+  await b.waitForFunction(stamp => {
+    const canvas = document.querySelector('canvas[data-plane="base"][data-painted="true"]');
+    return canvas && canvas.getAttribute('data-paint-version') !== stamp;
+  }, beforeTheme);
   const c = await open(); // Reopen saved bytes should attach to the original session/history.
   await c.keyboard.press('Control+z');
   await a.waitForFunction(() => document.title.startsWith('*'));
-  const fallback = await open(true);
-  await draw(fallback, 130);
-  await fallback.locator('main[data-draft-status="saved"]').waitFor();
-  // An independent worker now owns the latest sidecar. The original session
-  // must explicitly resolve that conflict before replacing the PDF.
+  // Change the sidecar outside this session to simulate a competing writer.
+  await c.locator('main[data-draft-status="saved"]').waitFor();
+  draft = Buffer.concat([draft, Buffer.from('\n')]);
   await draw(c, 270);
   await c.getByRole('button', { name: 'Discard stored draft', exact: true }).waitFor();
   assert.equal(writes, 2, 'draft conflict must not write the PDF');
@@ -148,10 +147,8 @@ try {
   acceptDraftDiscard = false;
   await c.getByRole('button', { name: 'Save to PDF', exact: true }).click();
   await a.waitForFunction(() => !document.title.startsWith('*'));
-  await fallback.bringToFront();
-  await fallback.getByRole('dialog', { name: 'Document Updated' }).waitFor({ timeout: 10000 });
   assert.deepEqual(methods, ['PUT', 'PUT', 'PUT']);
   assert.equal(bytes.toString('latin1').match(/%%EOF/g).length, 1, 'full saves must not accumulate PDF revisions');
   assert.deepEqual(errors, []);
-  console.log('PASS: real viewer cross-tab paint, dirty/save state, successive full PUT saves from both tabs, no own-save reload, theme and PDF rerender, history retained after reopening saved bytes; independent fallback retains external-change conflict checks.');
+  console.log('PASS: real viewer cross-tab paint, dirty/save state, successive full PUT saves from both tabs, no own-save reload, theme and PDF rerender, history retained after reopening saved bytes; external sidecar changes trigger draft conflict checks.');
 } finally { await browser.close(); server.closeAllConnections(); await new Promise(resolve => server.close(resolve)); }

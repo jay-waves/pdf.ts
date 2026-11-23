@@ -7,12 +7,11 @@ import { getErrorMessage } from '../shared/utils';
 import styles from '../components/popup-dialog.module.css';
 import { PopupDialog } from '../components/popup-dialog';
 
-export function ProtectDialog({ registry, documentId, open, onClose, onProtectionChanged }: {
+export function ProtectDialog({ registry, documentId, open, onClose }: {
   registry?: Kernel;
   documentId?: string | null;
   open: boolean;
   onClose(): void;
-  onProtectionChanged(): void;
 }) {
   const [password, setPassword] = useState('');
   const [confirmation, setConfirmation] = useState('');
@@ -20,15 +19,12 @@ export function ProtectDialog({ registry, documentId, open, onClose, onProtectio
   const [removalRequested, setRemovalRequested] = useState(false);
   const [error, setError] = useState('');
   const [busyAction, setBusyAction] = useState<'protect' | 'remove' | null>(null);
-  const [protectionState, setProtectionState] = useState<boolean | null>(null);
   const busy = busyAction !== null;
 
   const client = registry ? getSharedDocumentClient(registry.engine) : undefined;
   const document = getDocument(registry, documentId);
-  const isProtected = protectionState ?? (document?.security.state.encryption.state === 'encrypted');
-  const requiresOwnerPassword = document?.security.state.encryption.state === 'encrypted' && document.security.state.permissions.openedAs !== 'owner';
-
-  useEffect(() => setProtectionState(null), [documentId]);
+  const isProtected = document?.security.state.encryption.state === 'encrypted';
+  const requiresOwnerPassword = isProtected && document.security.state.permissions.openedAs !== 'owner';
 
   useEffect(() => {
     if (!open) return;
@@ -61,8 +57,6 @@ export function ProtectDialog({ registry, documentId, open, onClose, onProtectio
     try {
       const updated = await client.request(documentId, 'setProtection', [password]);
       if (!updated) throw new Error('PDFium rejected document protection.');
-      setProtectionState(true);
-      onProtectionChanged();
       onClose();
     } catch (nextError) {
       setError(getErrorMessage(nextError, 'Failed to protect the document.'));
@@ -99,8 +93,6 @@ export function ProtectDialog({ registry, documentId, open, onClose, onProtectio
 
       const removed = await client.request(documentId, 'setProtection', [null]);
       if (!removed) throw new Error('PDFium rejected password removal.');
-      setProtectionState(false);
-      onProtectionChanged();
       onClose();
     } catch (nextError) {
       setError(getErrorMessage(nextError, 'Failed to remove password protection.'));

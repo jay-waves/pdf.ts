@@ -12,9 +12,7 @@ import type { Insets } from './viewport-geometry';
 
 export type ScrollAnchor = {
   pageNumber: number;
-  pageCoordinates?: { x: number; y: number };
-  viewportOffset?: { x: number; y: number };
-  viewpoint?: Viewpoint;
+  viewpoint: Viewpoint;
 };
 
 /** Application navigation policy over v3's single coordinate system. */
@@ -64,9 +62,6 @@ export class StageScrollAdapter {
     stage.reveal(pageNumber - 1, { rect: readingRegionRect(region, page.size), zoom: 'fit', align: { x: 'center', y: 'center' }, behavior: 'instant' });
     return true;
   }
-  onStrategyChange(listener: (strategy: 'vertical' | 'horizontal') => void) {
-    return this.capability?.onSettingsChanged(() => listener(this.getStrategy())) ?? (() => {});
-  }
   onPageChange(listener: (pageNumber: number, totalPages: number) => void) {
     return this.capability?.onPageChanged(() => listener(this.getCurrentPage(), this.getTotalPages())) ?? (() => {});
   }
@@ -91,7 +86,7 @@ export class StageScrollAdapter {
     };
     // History can be installed before Stage exists. Subscribe when it becomes
     // available instead of permanently missing the first ready viewport.
-    const offRegistry = this.kernel.subscribe?.(connect) ?? (() => {});
+    const offRegistry = this.kernel.subscribe(connect);
     connect();
     return () => { disposed = true; offRegistry(); offViewport(); };
   }
@@ -110,27 +105,15 @@ export class StageScrollAdapter {
     if (!stage) return false;
     stage.goToPage(pageNumber - 1, { behavior }); return true;
   }
-  preserveView(update: () => void, _focus?: { vx: number; vy: number }) {
-    // Native v3 zoom and settings changes preserve the anchor in the same transaction.
-    this.cancelPendingNavigation(); update();
-  }
-  getAnchor(focus?: { vx: number; vy: number }): ScrollAnchor | null {
+  getAnchor(): ScrollAnchor | null {
     const stage = this.capability;
     if (!stage || !stage.getPageCount()) return null;
-    const pageIndex = stage.getCurrentPageIndex();
-    const point = stage.viewportToPage(pageIndex, focus ? { x: focus.vx, y: focus.vy } : { x: 0, y: 0 });
-    return { pageNumber: pageIndex + 1, viewpoint: stage.getViewpoint(), ...(point ? { pageCoordinates: point } : {}), ...(focus ? { viewportOffset: { x: focus.vx, y: focus.vy } } : {}) };
+    return { pageNumber: stage.getCurrentPageIndex() + 1, viewpoint: stage.getViewpoint() };
   }
   restoreAnchor(anchor: ScrollAnchor | null) {
     const stage = this.capability;
     if (!stage || !anchor) return;
-    this.cancelPendingNavigation();
-    if (anchor.viewpoint) stage.goToPage(anchor.pageNumber - 1, { viewpoint: anchor.viewpoint, behavior: 'instant' });
-    else if (anchor.pageCoordinates) stage.reveal(anchor.pageNumber - 1, { rect: { ...anchor.pageCoordinates, width: 0, height: 0 }, align: { x: 'start', y: 'start' }, behavior: 'instant' });
-    else stage.goToPage(anchor.pageNumber - 1, { behavior: 'instant' });
-  }
-  getViewportCenter() {
-    const size = this.capability?.getViewportSize();
-    return size ? { vx: size.width / 2, vy: size.height / 2 } : undefined;
+    stage.stopMotion();
+    stage.goToPage(anchor.pageNumber - 1, { viewpoint: anchor.viewpoint, behavior: 'instant' });
   }
 }

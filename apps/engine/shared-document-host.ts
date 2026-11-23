@@ -15,7 +15,7 @@ import { DraftConflict, openDraftStorage } from './persistence/draft-storage';
 import { DocumentSaveCoordinator } from './persistence/document-save';
 export type SharedFileIdentity = string | FileSystemFileHandle;
 export type SharedDocumentSnapshot = DraftState & {
-  documentId: string; sessionKey: string; revision: number; savedRevision: number; diskVersion: string; saving: boolean;
+  documentId: string; revision: number; savedRevision: number; diskVersion: string; saving: boolean;
   history: { global: { canUndo: boolean; canRedo: boolean } };
 };
 const BASELINE_READS = new Set([
@@ -102,7 +102,7 @@ export class SharedDocumentHost {
       // Each committed engine transaction publishes several typed events but is one edit.
       if (opId && lastOp !== opId) {
         lastOp = opId; entry.revision++;
-        if (!event.type.startsWith('annotations.') && !event.type.startsWith('forms.value')) {
+        if (!event.type.startsWith('annotations.') && !event.type.startsWith('forms.value') && !event.type.startsWith('outline.')) {
           entry.manualRevision = entry.revision; entry.draft.unavailable('These document changes require Save to PDF.');
         } else entry.draft.changed();
       }
@@ -124,7 +124,7 @@ export class SharedDocumentHost {
 
   state(id: string): SharedDocumentSnapshot {
     const e = this.entries.get(id)!;
-    return { documentId: id, sessionKey: id, revision: e.revision, savedRevision: e.persistence.savedRevision,
+    return { documentId: id, revision: e.revision, savedRevision: e.persistence.savedRevision,
       diskVersion: e.persistence.diskVersion, saving: e.persistence.saving, ...e.draft.state,
       history: { global: { canUndo: !!e.undo.length, canRedo: !!e.redo.length } } };
   }

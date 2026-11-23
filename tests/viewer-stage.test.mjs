@@ -61,6 +61,9 @@ test('control actions return focus after closing overlays and preserve active ed
 });
 
 function setup(t) {
+  const frame = Object.getOwnPropertyDescriptor(globalThis, 'requestAnimationFrame');
+  globalThis.requestAnimationFrame = () => {};
+  t.after(() => frame ? Object.defineProperty(globalThis, 'requestAnimationFrame', frame) : delete globalThis.requestAnimationFrame);
   let strategy = ScrollStrategy.Vertical;
   let spread = SpreadMode.None;
   let page = 2;
@@ -89,14 +92,13 @@ function setup(t) {
     getState: () => ({ zoomLevel: zooms.at(-1) ?? ZoomMode.FitPage }),
     onZoomChange: subscribeZoom,
   };
-  let anchors = 0;
+  let stops = 0;
   const scroll = {
     documentId: 'doc', getTotalPages: () => 10, getCurrentPage: () => page,
     getStrategy: () => strategy, onPageChange: subscribe, onLayoutReady: subscribe,
-    onStrategyChange: subscribe, cancelPendingNavigation() {},
+    cancelPendingNavigation() { stops++; },
     goToPage(target, behavior) { jumps.push(target); jumpBehaviors.push(behavior); page = target; emit(); },
     getFitScales: () => ({ height: 0.8 }),
-    getViewportCenter: () => ({ vx: 400, vy: 300 }),
     focusViewport() {},
     fitReadingRegion(region, target) {
       regionFits.push({ region, page: target });
@@ -106,22 +108,21 @@ function setup(t) {
       return true;
     },
     normalizeReadingRegion: () => ({ left: 0.1, top: 0.1, right: 0.9, bottom: 0.9 }),
-    preserveView(update) { anchors++; const savedPage = page; update(); page = savedPage; },
   };
   const native = {
     getSettings: () => ({ spread, layout: strategy }),
     updateSettings(value) { spread = value.spread; strategy = value.layout; emit(); },
     onSettingsChanged: subscribe,
     zoomTo(value) { zoomScope.requestZoom(typeof value === 'number' ? value : value.mode); },
-    rotateViewBy() { page = 8; emit(); },
+    rotateViewBy() { const anchor = page; page = 8; emit(); page = anchor; },
   };
   const stage = new ViewerStage(
-    { tryCapability: token => token === InteractionToken ? interaction : native, documents: { listPages: () => [{ ref: { objectNumber: 1 }, size: { width: 600, height: 800 } }] } },
+    { subscribe: () => () => {}, tryCapability: token => token === InteractionToken ? interaction : native, documents: { listPages: () => [{ ref: { objectNumber: 1 }, size: { width: 600, height: 800 } }] } },
     'doc',
     scroll,
   );
   t.after(stage.install());
-  return { stage, jumps, jumpBehaviors, zooms, emit, regionFits, interaction, regionHandler, anchors: () => anchors };
+  return { stage, jumps, jumpBehaviors, zooms, emit, regionFits, interaction, regionHandler, stops: () => stops };
 }
 
 test('page steps use smooth navigation and accumulate rapid input within document bounds', (t) => {
@@ -139,8 +140,8 @@ test('page steps use smooth navigation and accumulate rapid input within documen
   assert.equal(stage.getSnapshot().pageNumber, 1);
 });
 
-test('layout changes publish only a valid combination and preserve one anchor', (t) => {
-  const { stage, zooms, anchors } = setup(t);
+test('layout changes publish only a valid combination and stop pending motion once per change', (t) => {
+  const { stage, zooms, stops } = setup(t);
   stage.toggleSpread();
   assert.equal(zooms.at(-1), ZoomMode.FitWidth);
   const snapshots = [];
@@ -151,7 +152,7 @@ test('layout changes publish only a valid combination and preserve one anchor', 
   assert.equal(snapshots[0].spread, SpreadMode.None);
   assert.equal(snapshots[0].strategy, ScrollStrategy.Horizontal);
   assert.equal(zooms.at(-1), 0.8);
-  assert.equal(anchors(), 2);
+  assert.equal(stops(), 2);
   stage.toggleSpread();
   assert.equal(stage.getSnapshot().strategy, ScrollStrategy.Vertical);
   assert.equal(stage.getSnapshot().spread, SpreadMode.Odd);
@@ -165,13 +166,13 @@ test('restored horizontal + double page is normalized through the same entry poi
 });
 
 test('rotation preserves the current page despite intermediate layout notifications', (t) => {
-  const { stage, anchors, emit } = setup(t);
+  const { stage, stops, emit } = setup(t);
   const pages = [];
   stage.subscribe(() => pages.push(stage.getSnapshot().pageNumber));
   stage.rotate();
   emit();
   assert.equal(stage.getSnapshot().pageNumber, 2);
-  assert.equal(anchors(), 1);
+  assert.equal(stops(), 1);
   assert.deepEqual(pages, []);
 });
 
@@ -308,7 +309,7 @@ test('continuous region dragging leaves navigation subscribers idle and clears o
   assert.equal(previewUpdates, count);
 });
 
- test('view replacement restores fit mode, rotation and reading anchor in order', async t => {
+test('view replacement restores fit mode, rotation and reading anchor in order', async t => {
   const calls = [];
   const frames = [];
   const previous = Object.getOwnPropertyDescriptor(globalThis, 'requestAnimationFrame');
@@ -318,7 +319,8 @@ test('continuous region dragging leaves navigation subscribers idle and clears o
     getZoomMode: () => 'fit-width', getViewRotation: () => 90,
     setViewRotation: value => calls.push(['rotation', value]),
   };
-  const stage = new ViewerStage({ tryCapability: () => native }, 'doc', { getAnchor: () => ({ page: 3 }) });
+  const position = { pageNumber: 3, viewpoint: { anchor: { pageIndex: 2, fractionX: .5, fractionY: .4 }, zoom: { mode: 'fit-width' } } };
+  const stage = new ViewerStage({ tryCapability: () => native }, 'doc', { getAnchor: () => position });
   const checkpoint = stage.captureView();
   assert.equal(checkpoint.zoom, 'fit-width');
   stage.applyLayout = (...args) => calls.push(['layout', ...args]);
@@ -330,5 +332,5 @@ test('continuous region dragging leaves navigation subscribers idle and clears o
   assert.deepEqual(calls, [['layout', 'vertical', 'none'], ['rotation', 90], ['zoom', 'fit-width']]);
   frames.shift()(); await Promise.resolve();
   frames.shift()(); await restored;
-  assert.deepEqual(calls.at(-1), ['anchor', { page: 3 }]);
+  assert.deepEqual(calls.at(-1), ['anchor', position]);
 });

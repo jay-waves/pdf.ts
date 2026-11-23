@@ -71,11 +71,8 @@ Section "pdf.ts" SEC_MAIN
   nsExec::ExecToLog '"$INSTDIR\${APP_EXE}" stop'
 
 install_files:
-  ; Remove the legacy all-users login shortcut when upgrading.
-  Delete "$SMSTARTUP\pdf.ts.lnk"
   SetOutPath "$INSTDIR"
   File "${LAUNCHER_FILE}"
-  Delete "$INSTDIR\pdf.ts-startup.cmd"
   WriteUninstaller "$INSTDIR\Uninstall.exe"
 
   WriteRegStr HKLM "Software\Classes\${APP_ID}.Document" "" "pdf.ts Document"
@@ -156,10 +153,6 @@ Function .onInit
     Abort
   ${EndIf}
   SetRegView 64
-  SetShellVarContext all
-  IfFileExists "$SMSTARTUP\pdf.ts.lnk" 0 check_user_startup
-    !insertmacro SelectSection ${SEC_STARTUP}
-check_user_startup:
   SetShellVarContext current
   IfFileExists "$SMSTARTUP\pdf.ts.lnk" 0 startup_arguments
     !insertmacro SelectSection ${SEC_STARTUP}
@@ -184,7 +177,6 @@ Section "Uninstall"
   nsExec::ExecToLog '"$INSTDIR\${APP_EXE}" stop'
 
 remove_files:
-  Delete "$SMSTARTUP\pdf.ts.lnk"
   SetShellVarContext current
   Delete "$SMSTARTUP\pdf.ts.lnk"
   SetShellVarContext all
@@ -196,7 +188,6 @@ remove_files:
   DeleteRegKey HKLM "${UNINSTALL_KEY}"
 
   Delete "$INSTDIR\${APP_EXE}"
-  Delete "$INSTDIR\pdf.ts-startup.cmd"
   Delete "$INSTDIR\Uninstall.exe"
   RMDir "$INSTDIR"
 

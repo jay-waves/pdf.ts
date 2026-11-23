@@ -3,7 +3,6 @@
 .dialog:global(.ui-mica) {
   background: var(--pdf-background-surface);
   backdrop-filter: none;
-  -webkit-backdrop-filter: none;
 }
 .content { @apply grid gap-3; }
 .meta { @apply text-xs font-medium leading-4 text-foreground; }

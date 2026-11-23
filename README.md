@@ -17,7 +17,7 @@
 
 ## Features
 
-- Search, outlines, thumbnails, page layouts, zoom, rotation, and reading history.
+- Search, editable outlines, thumbnails, page layouts, zoom, rotation, and reading history.
 - Annotations, comments, forms, undo/redo, and PDF export.
 - Metadata and digital signature inspection, password protection, and printing.
 - Light, dark, Nord, Gruvbox, and Solar themes for the interface and PDF pages.
@@ -50,7 +50,12 @@ directly when file-system access is available and permitted; otherwise they
 download a copy. External file updates preserve your view and require confirmation
 before replacing unsaved edits.
 
-Annotation edits and simple form values are saved as drafts: `original.pdf.swp`
+Right-click an outline item to rename it, move it among siblings, promote or
+demote it, or add the current page after it at the same level. Demoting places
+the item under its previous sibling; promoting places it after its parent.
+Subtrees move together; `Ctrl+Z` and `Ctrl+Shift+Z` undo and redo outline edits.
+
+Annotation edits, outline edits, and simple form values are saved as drafts: `original.pdf.swp`
 on desktop, private browser storage on the web. Reopening restores a matching
 draft; conflicts offer download or discard. Drafts are not backups and do not
 modify the PDF. Encrypted PDFs do not create plaintext drafts. Metadata and
@@ -76,9 +81,11 @@ In **Developer > Translate**, use `{{selectedText}}` for the selection and
 `{{browserDefault}}` for the browser language. With LLM disabled, Translate
 opens Google Translate with the selected text.
 
-Keys stay in memory unless **Remember API key in this browser** is enabled,
-which stores them unencrypted locally. **Clear key** removes the current page's
-key and saved settings; other open pages may retain their in-memory keys.
+Model, endpoint, and translation prompt are browser settings shared across PDFs.
+Keys stay in the current page’s memory unless **Remember API key in this browser**
+is enabled, which stores them unencrypted locally. **Clear key** removes the
+current page’s key and the stored key. Other open pages may still hold a key in
+memory.
 
 ## Development
 
@@ -87,9 +94,9 @@ See [AGENTS.md](AGENTS.md) for setup, targeted checks, and packaging.
 ## Architecture
 
 React owns navigation, selection, and presentation. EmbedPDF handles editing and
-rendering through PDFium in a worker. A SharedWorker shares document state and
-history across supported tabs, with a dedicated worker fallback. Each tab renders
-its own view. Platform adapters provide file access, permissions, and persistence
+rendering through PDFium in a SharedWorker, which owns document state and edit
+history across tabs. The viewer requires SharedWorker and Web Locks. Each tab
+renders its own view. Platform adapters provide file access, permissions, and persistence
 for the browser, Chrome extension, and desktop Go service.
 
 See [terminology](GLOSSARY.md) and the [rendering design](RENDERING.md).

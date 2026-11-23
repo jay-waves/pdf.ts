@@ -13,8 +13,9 @@ try {
   await page.getByRole('button', { name: 'Choose or drop a PDF file' }).waitFor();
   // This development-server check seeds the same IndexedDB record as the app.
   await page.evaluate(async key => {
-    const { set } = await import('/node_modules/.vite/deps/idb-keyval.js');
-    await set('embedpdf-reading-history-v1', { [key]: { pageNumber: 2 }, untouched: { pageNumber: 99 } });
+    const { browserPersistence } = await import('/apps/platform/browser-storage.ts');
+    await browserPersistence.writeReadingProgress(key, { pageNumber: 2 });
+    await browserPersistence.writeReadingProgress('another-document', { pageNumber: 99 });
   }, key);
   const open = async () => {
     const dataTransfer = await page.evaluateHandle(bytes => {
@@ -39,10 +40,9 @@ try {
     return browserPersistence.readReadingProgress(key);
   }, key);
   await page.evaluate(async key => {
-    const { get } = await import('/node_modules/.vite/deps/idb-keyval.js');
-    const old = await get('embedpdf-reading-history-v1');
-    if (old.untouched.pageNumber !== 99) throw new Error('Legacy records must remain intact');
     const { browserPersistence } = await import('/apps/platform/browser-storage.ts');
+    const other = await browserPersistence.readReadingProgress('another-document');
+    if (other?.pageNumber !== 99) throw new Error('Other documents must retain their own progress');
     await browserPersistence.writeReadingProgress(key, {
       pageNumber: 2, viewpoint: { anchor: { pageIndex: 1, fractionX: .4, fractionY: .35 }, zoom: { level: 2.25 } },
     });
@@ -88,5 +88,5 @@ try {
   await page.getByRole('button', { name: 'Page', exact: true }).click();
   assert.notEqual(await zoom.inputValue(), wideZoom, 'fit-width must recalculate after a window resize');
   assert.deepEqual(errors, []);
-  console.log('PASS history overrides PDF open destination, legacy migration, per-file records, zoom, same-page position and responsive fit-width restoration');
+  console.log('PASS history overrides PDF open destination, per-file records, zoom, same-page position and responsive fit-width restoration');
 } finally { await browser.close(); }

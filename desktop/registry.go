@@ -110,14 +110,7 @@ func (registry *Registry) Register(target string) (Document, error) {
 			delete(registry.state.Documents, id)
 			continue
 		}
-		if sameDocumentPath(document.Path, canonical) {
-			if document.Alias == "" {
-				document.Alias = registry.availableAliasLocked(canonical)
-				registry.state.Documents[id] = document
-				if err := registry.writeLocked(); err != nil {
-					return Document{}, err
-				}
-			}
+		if document.Alias != "" && sameDocumentPath(document.Path, canonical) {
 			return document, nil
 		}
 	}

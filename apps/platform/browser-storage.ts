@@ -1,10 +1,7 @@
 import { get, set } from 'idb-keyval';
 import type { ReadingProgress, ViewerPlatform } from './types';
 
-const READING_HISTORY_KEY = 'embedpdf-reading-history-v1';
 const readingKey = (documentKey: string) => `pdf-ts-reading-progress-v2:${documentKey}`;
-type ReadingHistoryStore = Record<string, ReadingProgress>;
-
 async function writeReadingProgress(documentKey: string, progress: ReadingProgress) {
   await set(readingKey(documentKey), progress);
 }
@@ -28,9 +25,8 @@ function setPreference(key: string, value: string) {
 export const browserPersistence = {
   getPreference,
   setPreference,
-  async readReadingProgress(documentKey: string) {
-    return await get<ReadingProgress>(readingKey(documentKey))
-      ?? (await get<ReadingHistoryStore>(READING_HISTORY_KEY))?.[documentKey];
+  readReadingProgress(documentKey: string) {
+    return get<ReadingProgress>(readingKey(documentKey));
   },
   writeReadingProgress,
 } satisfies Pick<

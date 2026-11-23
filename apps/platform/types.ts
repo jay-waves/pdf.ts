@@ -49,18 +49,13 @@ export interface PlatformDocument {
   watchForChanges?(listener: (change: ExternalDocumentChange) => void): () => void;
 }
 
-export interface ViewerResources {
-  readonly wasm: ManagedResource;
-  readonly document?: PlatformDocument;
-}
-
 export interface ViewerPlatform {
-  loadViewerResources(bundledWasmUrl: string): Promise<ViewerResources>;
-  openLocalDocument?(file?: File): Promise<PlatformDocument | undefined>;
+  loadInitialDocument(): Promise<PlatformDocument | undefined>;
+  openLocalDocument(file?: File): Promise<PlatformDocument | undefined>;
   openExternal(url: string): void;
   getPreference(key: string): string | null;
   setPreference(key: string, value: string): void;
   readReadingProgress(documentKey: string): Promise<ReadingProgress | undefined>;
   writeReadingProgress(documentKey: string, progress: ReadingProgress): Promise<void>;
-  ai?: AiService;
+  ai: AiService;
 }

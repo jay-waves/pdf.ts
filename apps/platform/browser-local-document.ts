@@ -35,10 +35,11 @@ function documentFromFile(file: File, fileHandle: PdfFileHandle, identity?: File
   if (file.type !== 'application/pdf' && !file.name.toLowerCase().endsWith('.pdf')) {
     throw new TypeError('Please select a PDF file.');
   }
+  const key = `local:${file.name}:${file.size}:${file.lastModified}`;
   return {
     resource: { ...blobResource(file), sharedIdentity: identity,
-      draftLocation: identity ? undefined : { key: `local:${file.name}:${file.size}:${file.lastModified}` } },
-    key: `local:${file.name}:${file.size}:${file.lastModified}`,
+      draftLocation: identity ? undefined : { key } },
+    key,
     name: file.name,
     fileHandle,
   };
@@ -61,7 +62,7 @@ function pickFileWithInput() {
   });
 }
 
-async function openBrowserLocalDocument(file?: File) {
+export async function openBrowserLocalDocument(file?: File) {
   if (file) return documentFromFile(file, createDownloadFileHandle(file.name));
   if ('showOpenFilePicker' in window) {
     const handle = await pickPdfFileHandle();
@@ -72,7 +73,3 @@ async function openBrowserLocalDocument(file?: File) {
     ? documentFromFile(pickedFile, createDownloadFileHandle(pickedFile.name))
     : undefined;
 }
-
-export const browserLocalDocumentCapabilities = {
-  openLocalDocument: openBrowserLocalDocument,
-};

@@ -3,7 +3,7 @@ import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 const suites = {
   smoke: ['canvas-viewer', 'viewer-features'],
-  interaction: ['context-menu', 'pan-tool', 'smooth-scroll', 'touch-controls'],
+  interaction: ['outline-editing', 'context-menu', 'pan-tool', 'smooth-scroll', 'touch-controls'],
   persistence: ['document-drafts', 'document-reload', 'reading-history'],
   shared: ['annotation-sync', 'shared-editing', 'shared-pdfium', 'shared-viewer', 'runtime-idle'],
   rendering: ['canvas-viewer', 'energy-motion', 'scrollbar-jump', 'render-scheduling', 'page-prefetch', 'document-switching', 'font-fallback'],

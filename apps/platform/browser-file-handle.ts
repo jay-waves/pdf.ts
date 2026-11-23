@@ -18,15 +18,11 @@ async function storeFileHandle(key: string, handle: FileSystemFileHandle) {
   }));
 }
 
-export async function verifyFilePermission(
-  handle: FileSystemFileHandle,
-  mode: 'read' | 'readwrite',
-  request: boolean,
-) {
-  const options: FileSystemHandlePermissionDescriptor = { mode };
+export async function requestWritePermission(handle: FileSystemFileHandle) {
+  const options: FileSystemHandlePermissionDescriptor = { mode: 'readwrite' };
   const current = await handle.queryPermission(options);
   return current === 'granted' ||
-    (request && await handle.requestPermission(options) === 'granted');
+    await handle.requestPermission(options) === 'granted';
 }
 
 export async function pickPdfFileHandle() {
@@ -90,13 +86,10 @@ export function createBrowserWriter(
 }
 
 export class BrowserPdfFileHandle implements PdfFileHandle {
-  constructor(
-    private readonly nativeHandle: FileSystemFileHandle,
-    private readonly storageKey?: string,
-  ) {}
+  constructor(private readonly nativeHandle: FileSystemFileHandle) {}
 
   async prepareWrite() {
-    if (!(await verifyFilePermission(this.nativeHandle, 'readwrite', true))) {
+    if (!(await requestWritePermission(this.nativeHandle))) {
       const shouldDownload = window.confirm(
         'Write permission was not granted. Download a copy instead?',
       );
@@ -104,7 +97,7 @@ export class BrowserPdfFileHandle implements PdfFileHandle {
       return createDownloadWriter(this.nativeHandle.name);
     }
 
-    return createBrowserWriter(this.nativeHandle, this.storageKey);
+    return createBrowserWriter(this.nativeHandle);
   }
 }
 

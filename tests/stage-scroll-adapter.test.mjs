@@ -79,6 +79,7 @@ test('reading-area tool cancels without fitting or creating PDF edits and commit
   const { kernel, native } = await setup(t);
   const stage = new ViewerStage(kernel, 'test');
   t.after(stage.install());
+  t.mock.method(stage, 'focusViewportAfterAction', () => {});
   const interaction = kernel.capability(InteractionToken, 'test');
   const page = kernel.documents.listPages('test')[0].ref;
   const sample = (phase, x, y) => ({ phase, viewport: { x, y }, page: { ref: page, point: { x, y } }, modifiers: { ctrl: false, shift: false, alt: false, meta: false }, pointerType: 'mouse' });

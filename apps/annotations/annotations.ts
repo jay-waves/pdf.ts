@@ -98,9 +98,6 @@ export function initializeAnnotationPalette(kernel: Kernel, documentId: string) 
     if (Object.keys(patch).length) capability.tools.updateDefaults(tool.id, patch);
   }
 }
-export function installAnnotationDirty(kernel: Kernel, onDirty: () => void) {
-  return kernel.documents.onUnsavedChangesChanged((event) => { if (event.hasUnsavedChanges) onDirty(); });
-}
 function subscribeDocuments(kernel: Kernel, connect: (id: string) => (() => void) | undefined) {
   const cleanups = new Map<string, () => void>();
   const attach = (id: string) => {

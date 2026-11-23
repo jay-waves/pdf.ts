@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
   PdfiumFontFallbackManager,
-  classifyPdfFontFamily,
+  createFontFamilyClassifier,
   isPdfStandardFont,
 } from '../apps/fonts/font-fallback-manager.ts';
 
@@ -14,12 +14,12 @@ test('leaves PDF Standard 14 fonts to PDFium', () => {
 });
 
 test('font family classification understands subset, localized, and pitch names', () => {
-  const aliases = { simsun: 'serif', 宋体: 'serif', arial: 'sans' };
-  assert.equal(classifyPdfFontFamily('ABCDEF+SimSun', 0, aliases), 'serif');
-  assert.equal(classifyPdfFontFamily('宋体', 0, aliases), 'serif');
-  assert.equal(classifyPdfFontFamily('Unknown', 1, aliases), 'monospace');
-  assert.equal(classifyPdfFontFamily('Unknown', 0x10, aliases), 'serif');
-  assert.equal(classifyPdfFontFamily('Unknown', 0, aliases), 'sans');
+  const classify = createFontFamilyClassifier({ simsun: 'serif', 宋体: 'serif', arial: 'sans' });
+  assert.equal(classify('ABCDEF+SimSun', 0), 'serif');
+  assert.equal(classify('宋体', 0), 'serif');
+  assert.equal(classify('Unknown', 1), 'monospace');
+  assert.equal(classify('Unknown', 0x10), 'serif');
+  assert.equal(classify('Unknown', 0), 'sans');
 });
 
 test('project font manager owns the PDFium callbacks and preserves cache state', () => {
@@ -63,7 +63,7 @@ test('project font manager owns the PDFium callbacks and preserves cache state',
       fonts: { 134: 'https://fonts.invalid/NotoSansHans.otf' },
       faceFamilies: { simsun: 'serif' },
     });
-    manager.initialize(module);
+    manager.initialize(module, (data, pointer) => heap.set(data, pointer));
     assert.equal(systemFontInfo, 100);
 
     const mapFont = callbacks.get(values.get(112));
@@ -89,7 +89,7 @@ test('project font manager owns the PDFium callbacks and preserves cache state',
     const failingManager = new PdfiumFontFallbackManager({
       fonts: { 134: 'https://fonts.invalid/unavailable.otf' },
     });
-    failingManager.initialize(module);
+    failingManager.initialize(module, (data, pointer) => heap.set(data, pointer));
     const failingMapFont = callbacks.get(values.get(112));
     const failingGetFontData = callbacks.get(values.get(120));
     const failingHandle = failingMapFont(0, 400, 0, 134, 0, 1, 0);
@@ -102,18 +102,16 @@ test('project font manager owns the PDFium callbacks and preserves cache state',
   }
 });
 
-test('shared font cache keeps diagnostics and log suppression local to each session', () => {
-  const logs = [];
+test('shared font cache keeps diagnostics local to each session', () => {
   const manager = new PdfiumFontFallbackManager({
     fonts: { 0: 'https://example.invalid/fallback.ttf' },
-  }, (...args) => logs.push(args));
+  });
   manager.setDiagnosticContext('a');
   manager.mapFont(400, false, 0, 0, 'Font A');
   assert.equal(manager.getDiagnostics()[0].face, 'Font A');
   manager.setDiagnosticContext('b');
   assert.deepEqual(manager.getDiagnostics(), []);
   manager.mapFont(400, false, 0, 0, 'Font B');
-  assert.equal(logs.length, 2);
   manager.resetDiagnostics();
   manager.setDiagnosticContext('a');
   assert.equal(manager.getDiagnostics()[0].face, 'Font A');

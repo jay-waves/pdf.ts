@@ -1,8 +1,6 @@
 import type { DraftLocation, PdfWriteResult } from '../shared/pdf-file';
 import { encodeEngineResult, engineResultTransfers, ownEngineResponseBuffer } from './engine-wire';
-import type { LocalEngineRecipeOptions } from '@embedpdf/engine';
-import { createNativeRuntime } from './native-runtime';
-import type { PdfFontFallbackConfig } from '../fonts/types';
+import { createNativeRuntime, type PdfRuntimeOptions } from './native-runtime';
 import type { PdfRenderTheme } from './pdf-render-theme';
 import type { LocalDocumentHandle, OpenInput, OpenOptions, DocumentEvent, AbortablePromise } from '@embedpdf/engine-core/runtime';
 import { SharedDocumentHost, type SharedFileIdentity } from './shared-document-host';
@@ -12,9 +10,8 @@ import type { WorkingSetPage } from '@embedpdf/engine-core/runtime';
 import { SessionWorkingSets } from './session-working-sets';
 import { PARSED_PAGE_BASE_BUDGET } from './adaptive-page-cache';
 
-type Endpoint = Pick<MessagePort, 'postMessage' | 'onmessage'> & { start?(): void; close?(): void };
-type Request = { type: string; id: string; visible?: boolean; documentId?: string; method?: string; args?: unknown[]; path?: Array<string | { page: unknown } | { with: unknown }>; lease?: string; options?: LocalEngineRecipeOptions & { fontFallback?: PdfFontFallbackConfig | null }; result?: PdfWriteResult; error?: string };
-type Session = { key: string; port: Endpoint; documents: Set<string>; closed: boolean; lease: AbortController; theme: PdfRenderTheme | null;
+type Request = { type: string; id: string; visible?: boolean; documentId?: string; method?: string; args?: unknown[]; path?: Array<string | { page: unknown } | { with: unknown }>; lease?: string; options?: PdfRuntimeOptions; result?: PdfWriteResult; error?: string };
+type Session = { key: string; port: MessagePort; documents: Set<string>; closed: boolean; lease: AbortController; theme: PdfRenderTheme | null;
   workingSets: SessionWorkingSets };
 const sessions = new Set<Session>();
 let host: SharedDocumentHost | undefined;
@@ -113,7 +110,7 @@ function security(doc: LocalDocumentHandle) {
   const state = protection === undefined ? doc.security.state : { ...doc.security.state, encryption: { state: protection === null ? 'none' : 'encrypted', requiresPassword: false }, permissions: { ...doc.security.state.permissions, openedAs: 'owner' } };
   return { state, scope: doc.security.scope, identity: doc.security.identity, passwordPrompt: doc.security.passwordPrompt };
 }
-function initialize(options?: LocalEngineRecipeOptions & { fontFallback?: PdfFontFallbackConfig | null }) {
+function initialize(options?: PdfRuntimeOptions) {
   return initializing ??= (async () => {
     runtimeOptions ??= options ?? {};
     native = await createNativeRuntime(runtimeOptions, () => currentTheme);
@@ -124,13 +121,21 @@ function initialize(options?: LocalEngineRecipeOptions & { fontFallback?: PdfFon
   })();
 }
 function releaseDocument(id: string) {
-  if ([...sessions].some(s => !s.closed && s.documents.has(id))) return Promise.resolve();
+  const inUse = () => {
+    for (const session of sessions) if (session.documents.has(id)) return true;
+    return false;
+  };
+  if (inUse()) return Promise.resolve();
   const existing = closing.get(id); if (existing) return existing;
-  const task = serial.then(() => host!.close(id)).finally(() => { closing.delete(id); scheduleIdleRelease(); });
+  const task = serial.then(() => {
+    // A queued open may attach to this document before the lane settles.
+    if (!inUse()) return host!.close(id);
+  }).finally(() => { closing.delete(id); scheduleIdleRelease(); });
   closing.set(id, task); return task;
 }
 async function closeSession(s: Session) {
   if (s.closed) return; s.closed = true; sessions.delete(s); s.lease.abort(); native?.fonts?.releaseDiagnosticContext(s.key);
+  s.port.close();
   for (const key of pendingKeys) if (key.startsWith(`${s.key}:`)) {
     queue.cancel(key); active.get(key)?.abort();
   }
@@ -210,7 +215,7 @@ async function dispatch(s: Session, req: Request) {
     return encodeEngineResult(result);
   } finally { active.delete(`${s.key}:${req.id}`); }
 }
-function connect(port: Endpoint) {
+function connect(port: MessagePort) {
   const key = crypto.randomUUID();
   const workingSets = new SessionWorkingSets((id, view, pages) => host?.document(id)?.setWorkingSet(`${key}:${view}`, pages));
   const s: Session = { key, port, documents: new Set(), closed: false, lease: new AbortController(), theme: null, workingSets }; sessions.add(s);
@@ -221,9 +226,19 @@ function connect(port: Endpoint) {
       return;
     }
     if (req.type === 'init') {
+      const lease = req.lease;
+      if (!lease) { port.postMessage({ type: 'error', error: 'Missing PDF session lease.' }); return; }
       cancelIdleRelease();
-      void run(() => initialize(req.options)).then(() => { port.postMessage({ type: 'ready' }); scheduleIdleRelease(); }, error => port.postMessage({ type: 'error', error: String(error) }));
-      if (req.lease) void navigator.locks.request(req.lease, { signal: s.lease.signal }, () => closeSession(s)).catch(() => {});
+      void run(() => initialize(req.options)).then(() => {
+        if (!s.closed) port.postMessage({ type: 'ready' });
+        scheduleIdleRelease();
+      }, error => { if (!s.closed) port.postMessage({ type: 'error', error: String(error) }); });
+      void navigator.locks.request(lease, { signal: s.lease.signal }, () => closeSession(s)).catch(error => {
+        if (!s.closed) {
+          port.postMessage({ type: 'error', error: String(error) });
+          void closeSession(s);
+        }
+      });
       return;
     }
     if (req.type === 'disconnect') { void closeSession(s); return; }
@@ -259,8 +274,6 @@ function connect(port: Endpoint) {
       if (!s.closed) port.postMessage({ type: 'result', id: req.id, error: { message: error?.message ?? String(error), code: error?.code, details: error?.details } });
     }).finally(() => { const key = `${s.key}:${req.id}`; pendingKeys.delete(key); cancelled.delete(key); scheduleIdleRelease(); });
   };
-  port.start?.();
 }
-if ('onconnect' in self) (self as unknown as SharedWorkerGlobalScope).onconnect = event => connect(event.ports[0]);
-else connect(self as unknown as Endpoint);
+(self as unknown as SharedWorkerGlobalScope).onconnect = event => connect(event.ports[0]);
 interface SharedWorkerGlobalScope { onconnect: (event: MessageEvent) => void }

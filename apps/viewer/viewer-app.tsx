@@ -11,7 +11,6 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { useStore } from 'zustand';
 import type { Kernel } from '@embedpdf/core';
 import { KernelProvider, DocumentScope, DocumentGate } from '@embedpdf/react/runtime';
-import { ScrollStrategy } from './viewer-stage';
 import { getFileNameFromUrl } from '../shared/url';
 import { Outline } from '../navigation/outline';
 import { BottomNav } from '../navigation/bottom-navigation';
@@ -22,7 +21,7 @@ import { isDarkViewerTheme, viewerThemeStore } from '../theme/theme';
 import { Toolbar, type ToolbarSnapshot } from '../toolbar/toolbar';
 import { Thumbnails } from '../navigation/thumbnails';
 import { ColorPalette } from '../annotations/color-palette';
-import { installAnnotationDirty, installAnnotationLinks, initializeAnnotationPalette, installCommentEditor } from '../annotations/annotations';
+import { installAnnotationLinks, initializeAnnotationPalette, installCommentEditor } from '../annotations/annotations';
 import { CommentEditor } from '../annotations/comment-editor';
 import { Comments } from '../annotations/comments';
 import { PrintDialog } from '../document/print-dialog';
@@ -37,12 +36,11 @@ import { useRenderThemeVersion } from './use-pdf-engine';
 import type { Engine } from '@embedpdf/engine-core/runtime';
 import { useDocumentPersistence } from '../document/viewer-document-persistence';
 import { SelectionTranslate } from '../selection/selection-translate';
-import { installReadingHistory as installPlatformReadingHistory } from '../navigation/reading-history';
+import { installReadingHistory } from '../navigation/reading-history';
 import { SignatureDialog, useDocumentSignatures } from '../document/signatures/signatures';
 import { platform } from '#platform';
 import type { ManagedResource, PlatformDocument } from '../platform/types';
 import { PdfSurface } from './pdf-surface';
-import { resetViewerDiagnostics } from '../renderer/viewer-diagnostics';
 import { getEffectiveRenderDpr, renderSettingsStore } from '../renderer/render-settings';
 import { DOCUMENT_ID } from '../document/viewer-document';
 import { useViewerController } from './viewer-controller';
@@ -66,18 +64,6 @@ function installAll(installers: Array<() => (() => void) | undefined>) {
 
   return cleanup;
 }
-
-function installScrollAttribute(stage: ViewerStage) {
-  const sync = (strategy = stage.getSnapshot().strategy) => {
-    document.documentElement.dataset.pdfScrollStrategy = (
-      strategy === ScrollStrategy.Horizontal ? 'horizontal' : 'vertical'
-    );
-  };
-
-  sync();
-  return stage.onStrategyChange(sync);
-}
-
 
 interface AppProps {
   engine: Engine;
@@ -123,7 +109,7 @@ export function ViewerApp({
   const signatures = useDocumentSignatures(registry, documentId);
   const renderThemeVersion = useRenderThemeVersion(engine);
   const viewerTheme = useStore(viewerThemeStore, (state) => state.theme);
-  const { isDirty, draft, saveDocument, exportDocument, saveCopy, setDirty, hasUnsavedChanges } = useDocumentPersistence({
+  const { isDirty, draft, saveDocument, exportDocument, saveCopy, hasUnsavedChanges } = useDocumentPersistence({
     engine,
     registry,
     documentId,
@@ -191,26 +177,22 @@ export function ViewerApp({
     sessionCleanupRef.current = null;
     const nextDocumentId = nextStage.documentId;
     dispatchCommand({ type: stagedCleanup ? 'ui/close-overlay' : 'ui/reset' });
-    resetViewerDiagnostics();
-    setDirty(false);
     initializeAnnotationPalette(nextRegistry, nextDocumentId);
 
     const installers = [
       () => stagedCleanup ?? nextStage.install(),
       () => installStageNavigationInput(nextStage, dispatchCommand),
-      () => installScrollAttribute(nextStage),
       () => nextRegistry.documents.onOpened(({ documentId }) => initializeAnnotationPalette(nextRegistry, documentId)),
       () => installAnnotationLinks(nextRegistry, platform.openExternal),
       () => installCommentEditor(nextRegistry, (annotationId) => {
         dispatchCommand({ type: 'ui/open-overlay', overlay: { type: 'comment-editor', annotationId } });
       }),
-      () => installAnnotationDirty(nextRegistry, () => setDirty(true)),
-      () => installPlatformReadingHistory(nextStage, documentKey, !stagedCleanup),
+      () => installReadingHistory(nextStage, documentKey, !stagedCleanup),
     ];
 
     sessionCleanupRef.current = installAll(installers);
     setSession({ registry: nextRegistry, stage: nextStage });
-  }, [dispatchCommand, documentKey, setDirty]);
+  }, [dispatchCommand, documentKey]);
 
   const initializePlugins = useCallback(async (nextRegistry: Kernel) => {
     activateDocument(nextRegistry);
@@ -359,7 +341,6 @@ export function ViewerApp({
         documentId={documentId}
         open={activeDialog === 'protect'}
         onClose={closeOverlay}
-        onProtectionChanged={() => setDirty(true)}
       />
       <SignatureDialog
         signatures={signatures}

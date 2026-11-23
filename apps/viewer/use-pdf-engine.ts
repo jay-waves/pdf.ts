@@ -1,15 +1,15 @@
 import { useEffect, useState } from 'react';
 import type { Engine } from '@embedpdf/engine-core/runtime';
 import { createSharedPdfEngine, getSharedDocumentClient } from '../engine/shared-document-client';
-import type { PdfFontFallbackConfig } from '../fonts/types';
+import type { PdfRuntimeOptions } from '../engine/native-runtime';
 import { getPdfRenderTheme, viewerThemeStore } from '../theme/theme';
 import { failStartupLog, writeStartupLogOnce } from './startup-log';
 
-export function usePdfEngine(options: { wasmUrl?: string; fontFallback?: PdfFontFallbackConfig | null } = {}) {
+export function usePdfEngine(options: PdfRuntimeOptions = {}) {
   const [state, setState] = useState<{ engine: Engine | null; isLoading: boolean; error: Error | null }>({ engine: null, isLoading: true, error: null });
   useEffect(() => {
     writeStartupLogOnce('pdf-worker', 'Starting PDF worker');
-    const { engine, client } = createSharedPdfEngine({ wasmUrl: options.wasmUrl, fontFallback: options.fontFallback, defaultFallbackFonts: false });
+    const { engine, client } = createSharedPdfEngine({ wasmUrl: options.wasmUrl, fontFallback: options.fontFallback });
     let active = true;
     void client.ready.then(async () => {
       await client.setRenderTheme(getPdfRenderTheme(viewerThemeStore.getState().theme));

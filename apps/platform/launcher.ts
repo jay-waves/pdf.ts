@@ -203,16 +203,11 @@ class PdfLauncherSession {
   }
 }
 
-const launcherDocumentId = new URLSearchParams(window.location.search).get('launcherDocument')
-  || (window.location.pathname.startsWith("/read/") ? decodeURIComponent(window.location.pathname.slice(6)) : null);
-const launcher = launcherDocumentId ? new PdfLauncherSession(launcherDocumentId) : null;
-
 export const platform: ViewerPlatform = {
   ...browserCapabilities,
-  async loadViewerResources(bundledWasmUrl) {
-    return {
-      wasm: { url: bundledWasmUrl },
-      document: await launcher?.openDocument(),
-    };
+  async loadInitialDocument() {
+    const path = window.location.pathname;
+    const alias = path.startsWith('/read/') ? decodeURIComponent(path.slice(6)) : '';
+    if (alias) return new PdfLauncherSession(alias).openDocument();
   },
 };

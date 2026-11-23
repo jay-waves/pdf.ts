@@ -1,6 +1,11 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { annotationKey, localEngine } from '@embedpdf/engine';
+import { registerHooks } from 'node:module';
+registerHooks({ resolve(specifier, context, nextResolve) {
+  if (context.parentURL?.includes('/engine/persistence/') && specifier.startsWith('./') && !specifier.endsWith('.ts')) specifier += '.ts';
+  return nextResolve(specifier, context);
+} });
 const { buildDraft, captureBaseline, restoreDraft, encodeDraft, decodeDraft } = await import('../apps/engine/persistence/document-draft.ts');
 import { fixture } from './support/pdf-editing-fixture.mjs';
 async function setup(t, options = {}) {
@@ -110,4 +115,71 @@ test('repeated small annotation drafts stay bounded instead of embedding the PDF
     else if (contents === '小批注') assert.equal(size, firstSize, 'returning to the same net edit must not accumulate history');
     assert.deepEqual(new Uint8Array(bytes.buffer, bytes.byteOffset, bytes.byteLength), original, 'draft capture must not mutate original PDF bytes');
   }
+});
+
+import { viewerFeaturesFixture } from './support/viewer-features-fixture.mjs';
+const outlineShape = outline => outline.items.map(item => ({
+  ...item, ref: undefined, parent: outline.items.findIndex(parent => parent.ref.objectNumber === item.parent?.objectNumber),
+}));
+
+test('outline drafts restore hierarchy, order, names and new destinations without replacing original actions', async t => {
+  const engine = localEngine({ runtime: { prefer: 'wasm' }, defaultFallbackFonts: false });
+  t.after(() => engine.destroy());
+  const bytes = viewerFeaturesFixture();
+  const doc = await engine.open({ kind: 'bytes', bytes });
+  const baseline = await captureBaseline(doc);
+  const [chapter, nested, second, website] = baseline.outline.items;
+  await doc.outline.update(chapter.ref, { title: 'Renamed chapter', bold: true, color: '#ff0000' });
+  await doc.outline.move([second.ref], chapter.ref, 'end');
+  await doc.outline.move([nested.ref], null, { after: chapter.ref });
+  const page = (await doc.pages.list()).pages[1].ref;
+  await doc.outline.create({ title: 'New sibling', target: { kind: 'goto', destination: { kind: 'fit', page } } }, { position: { after: nested.ref } });
+  await doc.outline.update(website.ref, { title: 'External reference' });
+  const draft = decodeDraft(encodeDraft(await buildDraft(doc, 'base', 5, baseline)));
+  const recovered = await engine.open({ kind: 'bytes', bytes: bytes.slice() });
+  await restoreDraft(recovered, draft, await captureBaseline(recovered));
+  assert.deepEqual(outlineShape(await recovered.outline.get()), outlineShape(await doc.outline.get()));
+  const rewritten = await recovered.download({ mode: 'rewrite' });
+  const saved = await engine.open({ kind: 'bytes', bytes: rewritten });
+  assert.deepEqual(outlineShape(await saved.outline.get()), outlineShape(await doc.outline.get()));
+  assert.ok((await saved.outline.get()).items.find(item => item.title === 'External reference').action);
+});
+
+test('outline drafts rebase after a PDF rewrite and retain new items across further edits', async t => {
+  const { engine, doc } = await setup(t);
+  const created = (await doc.outline.create({ title: 'Saved item' })).item;
+  const bytes = await doc.download({ mode: 'rewrite' });
+  const baseline = await captureBaseline(doc);
+  await doc.outline.update(created.ref, { title: 'Edited after merge' });
+  await doc.outline.create({ title: 'New child' }, { parent: created.ref });
+  const draft = decodeDraft(encodeDraft(await buildDraft(doc, 'merged', 2, baseline)));
+  const recovered = await engine.open({ kind: 'bytes', bytes });
+  await restoreDraft(recovered, draft, await captureBaseline(recovered));
+  assert.deepEqual(outlineShape(await recovered.outline.get()), outlineShape(await doc.outline.get()));
+});
+
+test('outline recovery supports reversed ancestry and removes only discarded original items', async t => {
+  const { engine, doc } = await setup(t);
+  const root = (await doc.outline.create({ title: 'Root' })).item;
+  const child = (await doc.outline.create({ title: 'Child' }, { parent: root.ref })).item;
+  const removed = (await doc.outline.create({ title: 'Removed' })).item;
+  const bytes = await doc.download({ mode: 'rewrite' });
+  const baseline = await captureBaseline(doc);
+  await doc.outline.move([child.ref], null, 'start');
+  await doc.outline.move([root.ref], child.ref, 'end');
+  await doc.outline.delete(removed.ref);
+  const recovered = await engine.open({ kind: 'bytes', bytes });
+  await restoreDraft(recovered, await buildDraft(doc, 'base', 3, baseline), await captureBaseline(recovered));
+  assert.deepEqual(outlineShape(await recovered.outline.get()), outlineShape(await doc.outline.get()));
+});
+
+test('drafts without outline edits remain compatible and invalid hierarchy is rejected', async t => {
+  const { doc, baseline } = await setup(t);
+  const draft = await buildDraft(doc, 'base', 0, baseline);
+  assert.equal(draft.outline, undefined);
+  assert.deepEqual(decodeDraft(encodeDraft(draft)), draft);
+  for (const items of [
+    [{ baseIndex: null, parent: 0, patch: { title: 'cycle' } }],
+    [{ baseIndex: 0, parent: null, patch: { title: 'one' } }, { baseIndex: 0, parent: null, patch: { title: 'duplicate' } }],
+  ]) assert.throws(() => decodeDraft(encodeDraft({ ...draft, outline: { items } })), /Invalid draft outline/);
 });

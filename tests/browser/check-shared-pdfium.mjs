@@ -17,7 +17,7 @@ async function open(bytes = original, identity = 'v3-rpc-test') {
   await page.goto(`${base}/v3-rpc-test`);
   await page.evaluate(async ({bytes, identity}) => {
     const { createSharedPdfEngine } = await import('/apps/engine/shared-document-client.ts');
-    window.session = createSharedPdfEngine({ defaultFallbackFonts: false });
+    window.session = createSharedPdfEngine();
     session.client.setIdentity(identity);
     await session.client.ready;
     window.doc = await session.engine.open({ kind: 'bytes', bytes: new Uint8Array(bytes), id: 'shared-fixture' });
@@ -27,6 +27,49 @@ async function open(bytes = original, identity = 'v3-rpc-test') {
 }
 async function annotations(page) { return page.evaluate(async () => (await doc.annotations.list()).annotations.map(a => ({ subtype: a.subtype, contents: a.contents }))); }
 try {
+  const aliased = await open(original, 'same-port-aliases');
+  const aliases = await aliased.evaluate(async bytes => {
+    const { client, engine } = session;
+    const openHandle = (id, scope) => engine.open({ kind: 'bytes', bytes: new Uint8Array(bytes), id }, { scope });
+    const reader = await openHandle('reader', ['doc.render']);
+    const scopes = [doc.security.allows('doc.print'), reader.security.allows('doc.print')];
+    const native = (await client.getRuntimeDiagnostics()).documents;
+    let readerEvents = 0;
+    reader.events.subscribe(() => { readerEvents++; });
+    await doc.page(pageRef).annotations.create({
+      subtype: 'square', box: { x: 20, y: 30, width: 40, height: 50 }, contents: 'alias event',
+    });
+    const beforeClose = readerEvents;
+    const sharedRevision = client.getSnapshot(reader.id).revision === client.getSnapshot(doc.id).revision;
+    await reader.close();
+    const removed = client.getDocument(reader.id) === null && client.getSnapshot(reader.id) === undefined;
+    const closedReadRejected = await reader.pages.list().then(() => false, error => /handle is closed/.test(error.message));
+    await client.request(doc.id, 'undo');
+    const stoppedReceiving = readerEvents === beforeClose;
+    const replacement = await openHandle(reader.id, ['doc.render']);
+    await reader.close();
+    const repeatedCloseIgnored = client.getDocument(replacement.id) === replacement;
+    await replacement.pages.list();
+    await replacement.close();
+
+    const [reopened] = await Promise.all([openHandle('reopened'), doc.close()]);
+    const pages = (await reopened.pages.list().catch(error => { throw new Error('read reopened alias: ' + error.message); })).pages.length;
+    const afterReopen = (await client.getRuntimeDiagnostics()).documents;
+    await reopened.close();
+    const afterLastClose = (await client.getRuntimeDiagnostics()).documents;
+    return {
+      scopes, native, receivedEvents: beforeClose > 0, stoppedReceiving, sharedRevision, removed,
+      closedReadRejected, repeatedCloseIgnored, pages, afterReopen, afterLastClose,
+    };
+  }, original);
+  assert.deepEqual(aliases, {
+    scopes: [true, false], native: 1, receivedEvents: true, stoppedReceiving: true, sharedRevision: true,
+    removed: true, closedReadRejected: true, repeatedCloseIgnored: true, pages: 1, afterReopen: 1, afterLastClose: 0,
+  });
+  await aliased.evaluate(() => session.engine.destroy());
+  await aliased.close();
+  console.log('PASS local aliases isolate scope and subscriptions, and release the native document on last close');
+
   const a = await open();
   const b = await open();
   assert.equal(await a.evaluate(() => doc.id), await b.evaluate(() => doc.id));

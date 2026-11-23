@@ -2,8 +2,9 @@ import { buildLlmPrompt } from "./ai-prompt";
 import { readAiStream } from './ai-stream';
 import type { AiConfig, AiConfigUpdate, AiRequest, AiService } from './types';
 
-export const AI_STORAGE_KEY = 'pdf.ts:ai-config';
 import { createDefaultAiConfig, DEFAULT_AI_PROMPT } from './config';
+
+export const AI_STORAGE_KEY = 'pdf.ts:ai-config';
 
 export function normalizeAiEndpoint(value: string) {
   const url = new URL(value.trim());
@@ -30,12 +31,14 @@ export function createBrowserAi(storage: () => Pick<Storage, 'getItem' | 'setIte
       if (config.rememberApiKey && typeof saved.apiKey === 'string') apiKey = saved.apiKey;
     } catch { /* Storage may be unavailable; memory-only requests still work. */ }
   }
+  function getConfig(): AiConfig {
+    initialize();
+    return { ...config, apiKeyConfigured: Boolean(apiKey) };
+  }
+
   return {
-    async getConfig(): Promise<AiConfig> {
-      initialize();
-      return { ...config, apiKeyConfigured: Boolean(apiKey) };
-    },
-    async configure(update: AiConfigUpdate) {
+    getConfig,
+    configure(update: AiConfigUpdate) {
       initialize();
       const next = update.reset ? { ...createDefaultAiConfig(), prompt: config.prompt } : { ...config };
       if (update.model !== undefined) next.model = update.model.trim();
@@ -50,8 +53,9 @@ export function createBrowserAi(storage: () => Pick<Storage, 'getItem' | 'setIte
       apiKey = nextKey;
       try {
         // Remove the previous credential before saving non-secret settings or a replacement.
-        storage().removeItem(AI_STORAGE_KEY);
-        storage().setItem(AI_STORAGE_KEY, JSON.stringify({
+        const disk = storage();
+        disk.removeItem(AI_STORAGE_KEY);
+        disk.setItem(AI_STORAGE_KEY, JSON.stringify({
           model: next.model, baseUrl: next.baseUrl, prompt: next.prompt,
           rememberApiKey: next.rememberApiKey,
           ...(next.rememberApiKey && nextKey ? { apiKey: nextKey } : {}),
@@ -59,12 +63,13 @@ export function createBrowserAi(storage: () => Pick<Storage, 'getItem' | 'setIte
       } catch {
         throw new Error('Settings are active in memory, but browser storage could not be updated. Clear site data to remove any previously saved key.');
       }
+      return getConfig();
     },
     async request(request: AiRequest, signal?: AbortSignal, onText?: (text: string) => void) {
       initialize();
       if (!apiKey || !config.model) throw new Error('Configure the model, Base URL, and API key in Developer > LLM.');
       if (!request.text.trim()) throw new Error('Enter a message first.');
-      const snapshot = { ...config };
+      const { model, baseUrl, prompt } = config;
       const usageGeneration = generation;
       const translating = request.task === 'translate';
       const history = translating ? [] : request.history ?? [];
@@ -73,19 +78,19 @@ export function createBrowserAi(storage: () => Pick<Storage, 'getItem' | 'setIte
           ? 'Translate according to the provided instructions. Output only the translation.'
           : "Answer in as few words as possible, clearly and elegantly. Give only the essential explanation; omit introductions, repetition, and summaries. Use plain text, no Markdown. Follow the user's instructions and use conversation context for follow-up questions." },
         ...history,
-        { role: 'user', content: translating ? buildLlmPrompt(snapshot.prompt, request.text) : request.text },
+        { role: 'user', content: translating ? buildLlmPrompt(prompt, request.text) : request.text },
       ];
       const recordUsage = (tokens: number) => {
         if (generation === usageGeneration && Number.isSafeInteger(tokens) && tokens > 0) config.totalTokens += tokens;
       };
       let response: Response;
       try {
-        response = await send(`${normalizeAiEndpoint(snapshot.baseUrl)}/chat/completions`, {
+        response = await send(`${baseUrl}/chat/completions`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${apiKey}` },
           // Explicitly disable reasoning through the OpenAI-compatible request body.
           // Do not retry without this setting if the provider rejects it.
-          body: JSON.stringify({ model: snapshot.model, messages, reasoning_effort: 'none', stream: Boolean(onText), ...(onText ? { stream_options: { include_usage: true } } : {}) }),
+          body: JSON.stringify({ model, messages, reasoning_effort: 'none', stream: Boolean(onText), ...(onText ? { stream_options: { include_usage: true } } : {}) }),
           signal, redirect: 'error', credentials: 'omit', referrerPolicy: 'no-referrer', cache: 'no-store',
         });
       } catch {

@@ -86,8 +86,7 @@ export function SelectionLlm({ registry, request, onClose }: {
       const onText = (text: string) => {
         if (!active.signal.aborted) setText(text);
       };
-      if (!platform.ai?.request) throw new Error('LLM is unavailable in this environment.');
-      const answer = await platform.ai?.request({ text: prompt, history: history.current }, active.signal, onText);
+      const answer = await platform.ai.request({ text: prompt, history: history.current }, active.signal, onText);
       if (active.signal.aborted) return;
       history.current = [...history.current, { role: 'user', content: prompt }, { role: 'assistant', content: answer }];
       setText(answer);

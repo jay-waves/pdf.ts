@@ -1,13 +1,12 @@
-import { useEffect, useRef, useState, type CSSProperties, type HTMLAttributes } from 'react';
+import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import { SearchLayer as NativeSearchLayer, useSearch, useSearchState, type SearchHit } from '@embedpdf/react/search';
 import { ChevronLeft, ChevronRight, Search as SearchIcon, X } from 'lucide-react';
 import { ControlButton, Tooltip } from '../components';
 import type { ViewerStage } from '../viewer/viewer-stage';
 import styles from './search.module.css';
 
-export function SearchLayer({ documentId: _documentId, pageIndex: _pageIndex, style, ...props }:
-  HTMLAttributes<HTMLDivElement> & { documentId: string; pageIndex: number }) {
-  return <div {...props} style={{ ...style, position: 'absolute', inset: 0, pointerEvents: 'none',
+export function SearchLayer() {
+  return <div style={{ position: 'absolute', inset: 0, pointerEvents: 'none',
     '--epdf-search-highlight': 'color-mix(in srgb, var(--pdf-annotation-auto-stroke) 38%, transparent)',
     '--epdf-search-highlight-active': 'color-mix(in srgb, var(--pdf-danger-primary) 62%, transparent)',
     '--epdf-search-blend-mode': 'normal',

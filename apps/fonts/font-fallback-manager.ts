@@ -5,7 +5,6 @@ type WrappedPdfiumModule = Omit<LegacyWrappedPdfiumModule, 'pdfium'> & {
 };
 import type {
   PdfFontDiagnostic,
-  PdfFontEntry,
   PdfFontFallbackConfig,
   PdfFontFamily,
   PdfFontLoadStatus,
@@ -34,12 +33,7 @@ type FontHandle = {
 type FontMatch = {
   url: string;
   family: PdfFontFamily;
-  matchedWeight: number;
-  matchedItalic: boolean;
 };
-
-type PdfiumHeap = WrappedPdfiumModule['pdfium'] & { HEAPU8: Uint8Array };
-type FontLog = (message: string, detail?: string, level?: 'info' | 'warn' | 'error') => void;
 
 function normalizeFaceName(value: string) {
   return value
@@ -62,24 +56,22 @@ export function isPdfStandardFont(face: string) {
   return PDF_STANDARD_FONTS.has(normalizeFaceName(face));
 }
 
-export function classifyPdfFontFamily(
-  face: string,
-  pitchFamily: number,
-  aliases: Record<string, PdfFontFamily>,
-): PdfFontFamily {
-  const normalizedFace = normalizeFaceName(face);
+export function createFontFamilyClassifier(aliases: Record<string, PdfFontFamily>) {
   const matches = Object.entries(aliases)
     .map(([alias, family]) => [normalizeFaceName(alias), family] as const)
     .filter(([alias]) => alias)
-    .toSorted((a, b) => b[0].length - a[0].length);
-  for (const [alias, family] of matches) {
-    if (normalizedFace.includes(alias)) return family;
-  }
-  if ((pitchFamily & 1) !== 0) return 'monospace';
-  const familyClass = (pitchFamily >> 4) & 15;
-  if (familyClass === 1) return 'serif';
-  if (familyClass === 4) return 'script';
-  return 'sans';
+    .sort((a, b) => b[0].length - a[0].length);
+  return (face: string, pitchFamily: number): PdfFontFamily => {
+    const normalizedFace = normalizeFaceName(face);
+    for (const [alias, family] of matches) {
+      if (normalizedFace.includes(alias)) return family;
+    }
+    if ((pitchFamily & 1) !== 0) return 'monospace';
+    const familyClass = (pitchFamily >> 4) & 15;
+    if (familyClass === 1) return 'serif';
+    if (familyClass === 4) return 'script';
+    return 'sans';
+  };
 }
 
 /**
@@ -90,27 +82,19 @@ export function classifyPdfFontFamily(
  */
 export class PdfiumFontFallbackManager {
   private readonly config: PdfFontFallbackConfig;
-  private readonly log: FontLog;
+  private readonly classifyFamily: ReturnType<typeof createFontFamilyClassifier>;
   private readonly handles = new Map<number, FontHandle>();
   private readonly fontCache = new Map<string, Uint8Array>();
-  private readonly diagnosticContexts = new Map<string, {
-    diagnostics: PdfFontDiagnostic[];
-    reportedLogs: Set<string>;
-  }>();
+  private readonly diagnosticContexts = new Map<string, PdfFontDiagnostic[]>();
   private diagnosticContext = '';
 
-  private get context() {
-    let context = this.diagnosticContexts.get(this.diagnosticContext);
-    if (!context) {
-      context = { diagnostics: [], reportedLogs: new Set() };
-      this.diagnosticContexts.set(this.diagnosticContext, context);
-    }
-    return context;
+  private get diagnostics() {
+    return this.diagnosticContexts.get(this.diagnosticContext) ?? [];
   }
 
-  private get diagnostics() { return this.context.diagnostics; }
-  private set diagnostics(value: PdfFontDiagnostic[]) { this.context.diagnostics = value; }
-  private get reportedLogs() { return this.context.reportedLogs; }
+  private set diagnostics(items: PdfFontDiagnostic[]) {
+    this.diagnosticContexts.set(this.diagnosticContext, items);
+  }
 
   setDiagnosticContext(id: string) { this.diagnosticContext = id; }
   releaseDiagnosticContext(id: string) { this.diagnosticContexts.delete(id); }
@@ -121,15 +105,15 @@ export class PdfiumFontFallbackManager {
   private callbackPtrs: number[] = [];
   private enabled = false;
 
-  constructor(config: PdfFontFallbackConfig, log: FontLog = () => undefined) {
+  constructor(config: PdfFontFallbackConfig) {
     this.config = config;
-    this.log = log;
+    this.classifyFamily = createFontFamilyClassifier(config.faceFamilies ?? {});
   }
 
-  initialize(module: WrappedPdfiumModule, writeBytes?: (data: Uint8Array, pointer: number) => void) {
+  initialize(module: WrappedPdfiumModule, writeBytes: (data: Uint8Array, pointer: number) => void) {
     if (this.enabled) return;
     this.module = module;
-    this.writeBytes = writeBytes ?? ((data, pointer) => (module.pdfium as PdfiumHeap).HEAPU8.set(data, pointer));
+    this.writeBytes = writeBytes;
     const pdfium = module.pdfium;
     this.structPtr = pdfium.wasmExports.malloc(SYSFONTINFO_SIZE);
     if (!this.structPtr) throw new Error('Could not allocate FPDF_SYSFONTINFO.');
@@ -210,8 +194,7 @@ export class PdfiumFontFallbackManager {
   }
 
   resetDiagnostics() {
-    this.diagnostics = [];
-    this.reportedLogs.clear();
+    this.diagnosticContexts.delete(this.diagnosticContext);
   }
 
   getDiagnostics() {
@@ -233,6 +216,7 @@ export class PdfiumFontFallbackManager {
     if (this.structPtr) module.pdfium.wasmExports.free(this.structPtr);
     this.structPtr = 0;
     this.module = null;
+    this.writeBytes = undefined;
   }
 
   private mapFont(
@@ -243,7 +227,7 @@ export class PdfiumFontFallbackManager {
     face: string,
   ) {
     if (isPdfStandardFont(face)) return 0;
-    const family = classifyPdfFontFamily(face, pitchFamily, this.config.faceFamilies ?? {});
+    const family = this.classifyFamily(face, pitchFamily);
     const match = this.findBestFontMatch(charset, weight, italic, family);
     if (!match) return 0;
 
@@ -253,11 +237,6 @@ export class PdfiumFontFallbackManager {
       url: match.url,
     };
     this.handles.set(handle.id, handle);
-    this.logOnce(
-      `mapped\0${match.url}`,
-      'Font fallback mapped',
-      `${this.fontName(match.url)} · ${match.family} · requested by ${face || '(unspecified)'}`,
-    );
     this.upsertDiagnostic({
       face: face || '(unspecified)',
       charset,
@@ -280,11 +259,6 @@ export class PdfiumFontFallbackManager {
       const cached = this.fontCache.get(handle.url);
       if (cached) {
         handle.data = cached;
-        this.logOnce(
-          `cached\0${handle.url}`,
-          'Fallback font ready',
-          `${this.fontName(handle.url)} · HTTP cache · ${this.formatBytes(cached.byteLength)}`,
-        );
         this.updateUrlStatus(handle.url, 'cached', { bytes: cached.byteLength });
       } else {
         handle.data = this.fetchFontSync(handle.url);
@@ -294,14 +268,12 @@ export class PdfiumFontFallbackManager {
     if (table !== 0) return 0;
     if (!bufferPtr || bufferSize < handle.data.byteLength) return handle.data.byteLength;
 
-    const heap = this.module?.pdfium as PdfiumHeap | undefined;
-    if (!heap) return 0;
-    this.writeBytes!(handle.data, bufferPtr);
+    if (!this.writeBytes) return 0;
+    this.writeBytes(handle.data, bufferPtr);
     return handle.data.byteLength;
   }
 
   private fetchFontSync(url: string) {
-    this.logOnce(`loading\0${url}`, 'Loading fallback font', this.fontName(url));
     this.updateUrlStatus(url, 'loading');
     try {
       const xhr = new XMLHttpRequest();
@@ -309,7 +281,6 @@ export class PdfiumFontFallbackManager {
       xhr.responseType = 'arraybuffer';
       xhr.send();
       if (xhr.status !== 200 || !(xhr.response instanceof ArrayBuffer)) {
-        this.log('Fallback font failed', `${this.fontName(url)} · HTTP ${xhr.status}`, 'error');
         this.updateUrlStatus(url, 'failed', {
           httpStatus: xhr.status,
           error: `HTTP ${xhr.status}`,
@@ -318,11 +289,6 @@ export class PdfiumFontFallbackManager {
       }
       const data = new Uint8Array(xhr.response);
       this.fontCache.set(url, data);
-      this.logOnce(
-        `loaded\0${url}`,
-        'Fallback font ready',
-        `${this.fontName(url)} · ${this.formatBytes(data.byteLength)} · HTTP ${xhr.status}`,
-      );
       this.updateUrlStatus(url, 'loaded', {
         bytes: data.byteLength,
         httpStatus: xhr.status,
@@ -330,11 +296,6 @@ export class PdfiumFontFallbackManager {
       });
       return data;
     } catch (error) {
-      this.log(
-        'Fallback font failed',
-        `${this.fontName(url)} · ${error instanceof Error ? error.message : String(error)}`,
-        'error',
-      );
       this.updateUrlStatus(url, 'failed', {
         error: error instanceof Error ? error.message : String(error),
       });
@@ -351,7 +312,7 @@ export class PdfiumFontFallbackManager {
     const familyEntry = this.config.families?.[charset]?.[family];
     const entry = familyEntry ?? this.config.fonts[charset] ?? this.config.defaultFont;
     if (!entry) return null;
-    const variants = this.normalizeVariants(entry);
+    const variants = Array.isArray(entry) ? entry : [typeof entry === 'string' ? { url: entry } : entry];
     if (!variants.length) return null;
     const best = this.selectBestVariant(variants, requestedWeight, requestedItalic);
     let url = best.url;
@@ -366,19 +327,7 @@ export class PdfiumFontFallbackManager {
     return {
       url,
       family: familyEntry ? family : 'sans',
-      matchedWeight: best.weight ?? 400,
-      matchedItalic: best.italic ?? false,
     };
-  }
-
-  private normalizeVariants(entry: PdfFontEntry): PdfFontVariant[] {
-    if (typeof entry === 'string') return [{ url: entry, weight: 400, italic: false }];
-    const variants = Array.isArray(entry) ? entry : [entry];
-    return variants.map((variant) => ({
-      url: variant.url,
-      weight: variant.weight ?? 400,
-      italic: variant.italic ?? false,
-    }));
   }
 
   private selectBestVariant(
@@ -429,21 +378,5 @@ export class PdfiumFontFallbackManager {
   ) {
     this.diagnostics = this.diagnostics.map((diagnostic) =>
       diagnostic.url === url ? { ...diagnostic, ...details, status } : diagnostic);
-  }
-
-  private logOnce(key: string, message: string, detail?: string) {
-    if (this.reportedLogs.has(key)) return;
-    this.reportedLogs.add(key);
-    this.log(message, detail);
-  }
-
-  private fontName(url: string) {
-    return decodeURIComponent(url.split('/').pop() ?? url)
-      .replace(/\.(?:otf|ttf|woff2?)$/i, '')
-      .replaceAll('-', ' ');
-  }
-
-  private formatBytes(bytes: number) {
-    return `${(bytes / 1024 / 1024).toFixed(1)} MB`;
   }
 }

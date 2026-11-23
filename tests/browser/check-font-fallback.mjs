@@ -18,7 +18,7 @@ try {
   await page.goto(`${process.env.PDF_TEST_URL ?? 'http://127.0.0.1:5173'}/font-test`);
   await page.evaluate(async fontUrl => {
     const { createSharedPdfEngine } = await import('/apps/engine/shared-document-client.ts');
-    window.session = createSharedPdfEngine({ fontFallback: { fonts: {}, defaultFont: fontUrl }, defaultFallbackFonts: false });
+    window.session = createSharedPdfEngine({ fontFallback: { fonts: {}, defaultFont: fontUrl } });
     await session.client.ready;
   }, fontUrl);
   assert.equal(requests, 0, 'initialization does not eagerly load fonts');

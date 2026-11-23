@@ -12,6 +12,6 @@ export type AiRequest = {
 /** Complete AI capability; credential storage and transport remain internal. */
 export interface AiService {
   request(request: AiRequest, signal?: AbortSignal, onText?: (text: string) => void): Promise<string>;
-  getConfig(): Promise<AiConfig>;
-  configure(update: AiConfigUpdate): Promise<void>;
+  getConfig(): AiConfig;
+  configure(update: AiConfigUpdate): AiConfig;
 }

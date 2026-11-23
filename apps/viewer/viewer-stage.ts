@@ -10,8 +10,8 @@ import { ActionsToken } from '@embedpdf/plugin-actions';
 import type { Rect, Rotation } from '@embedpdf/core-geometry';
 import { StageToken, type StageCapability, type ScrollBehaviorKind } from '@embedpdf/plugin-stage';
 import { InteractionToken, samplePointOn, type PointerSample } from '@embedpdf/plugin-interaction/contract/host';
-import { READING_REGION_MODE, type ReadingRegion } from '../shared/reading-region';
-import { StageScrollAdapter } from '../renderer/stage-scroll-adapter';
+import { READING_REGION_MODE } from '../shared/reading-region';
+import { StageScrollAdapter, type ScrollAnchor } from '../renderer/stage-scroll-adapter';
 
 export const ScrollStrategy = { Vertical: 'vertical', Horizontal: 'horizontal' } as const;
 export type ScrollStrategy = typeof ScrollStrategy[keyof typeof ScrollStrategy];
@@ -19,7 +19,6 @@ export const SpreadMode = { None: 'none', Odd: 'odd', Even: 'even' } as const;
 export type SpreadMode = typeof SpreadMode[keyof typeof SpreadMode];
 export const ZoomMode = { FitPage: 'fit-page', FitWidth: 'fit-width' } as const;
 export type ZoomLevel = number | typeof ZoomMode[keyof typeof ZoomMode];
-type ScrollBehavior = ScrollBehaviorKind;
 
 export type StageSnapshot = Readonly<{
   mode: 'reading' | 'presentation';
@@ -36,7 +35,7 @@ export interface ViewCheckpoint {
   readonly pageNumber: number;
   readonly strategy: ScrollStrategy;
   readonly spread: SpreadMode;
-  readonly position: ReturnType<StageScrollAdapter['getAnchor']>;
+  readonly position: ScrollAnchor | null;
   readonly zoom?: ZoomLevel;
   readonly rotation?: Rotation;
 }
@@ -59,7 +58,6 @@ export class ViewerStage {
   private listeners = new Set<() => void>();
   private regionPreview: RegionPreview = null;
   private regionListeners = new Set<() => void>();
-  private cleanup: Array<() => void> = [];
   private transitioning = false;
 
   private readonly scroll: StageScrollAdapter;
@@ -112,14 +110,11 @@ export class ViewerStage {
   focusViewportAfterAction() {
     const focus = () => {
       // A command may have opened a dialog, menu or search field in this frame.
-      if (typeof document !== 'undefined') {
-        if (document.querySelector('[role="dialog"], [role="alertdialog"], [role="listbox"], [role="menu"]')) return;
-        if (document.activeElement?.matches('input, textarea, select, [contenteditable]')) return;
-      }
+      if (document.querySelector('[role="dialog"], [role="alertdialog"], [role="listbox"], [role="menu"]')) return;
+      if (document.activeElement?.matches('input, textarea, select, [contenteditable]')) return;
       if (this.state.mode === 'reading') this.scroll.focusViewport();
     };
-    if (typeof requestAnimationFrame === 'function') requestAnimationFrame(focus);
-    else focus();
+    requestAnimationFrame(focus);
   }
 
   cancelPendingNavigation() {
@@ -141,16 +136,14 @@ export class ViewerStage {
   setZoom(level: ZoomLevel) {
     if (this.state.mode !== 'reading') return;
     this.scroll.cancelPendingNavigation();
-    this.preserveZoom(() => this.spread?.zoomTo(typeof level === 'number' ? level : { mode: level }));
-  }
-
-  preserveZoom(update: () => void, focus = this.scroll.getViewportCenter()) {
-    this.scroll.preserveView(update, focus);
+    this.spread?.zoomTo(typeof level === 'number' ? level : { mode: level });
   }
 
   stepZoom(direction: -1 | 1) {
     const zoom = this.spread;
-    this.preserveZoom(() => direction > 0 ? zoom?.zoomIn() : zoom?.zoomOut());
+    this.scroll.cancelPendingNavigation();
+    if (direction > 0) zoom?.zoomIn();
+    else zoom?.zoomOut();
   }
 
   rotate() {
@@ -159,14 +152,11 @@ export class ViewerStage {
     if (this.state.mode === 'presentation') return rotate.rotateViewBy(90);
     this.transitioning = true;
     try {
-      this.scroll.preserveView(() => rotate.rotateViewBy(90), this.scroll.getViewportCenter());
+      this.scroll.cancelPendingNavigation();
+      rotate.rotateViewBy(90);
     } finally {
       this.transitioning = false;
     }
-  }
-
-  private fitReadingRegion(region: ReadingRegion, pageNumber: number) {
-    this.scroll.fitReadingRegion(region, pageNumber);
   }
 
   beginRegionSelection() {
@@ -193,7 +183,7 @@ export class ViewerStage {
     if (!region) return;
     this.publish({ pageNumber: pageIndex + 1 });
     this.cancelRegionSelection();
-    this.fitReadingRegion(region, pageIndex + 1);
+    this.scroll.fitReadingRegion(region, pageIndex + 1);
   }
 
   captureView(): ViewCheckpoint {
@@ -202,7 +192,7 @@ export class ViewerStage {
     return {
       mode: this.state.mode, pageNumber: this.state.pageNumber,
       strategy: this.state.strategy, spread: this.state.spread,
-      position: this.captureReadingPosition(),
+      position: this.scroll.getAnchor(),
       zoom: mode === 'fit-width' || mode === 'fit-page' ? mode : native?.getZoomLevel(),
       rotation: native?.getViewRotation(),
     };
@@ -224,10 +214,6 @@ export class ViewerStage {
     } else this.restoreReadingPosition(view.position);
   }
 
-  captureReadingPosition() {
-    return this.scroll.getAnchor();
-  }
-
   getReadingViewpoint() {
     return this.spread?.getViewpoint();
   }
@@ -243,8 +229,7 @@ export class ViewerStage {
     return () => { offCamera(); offSettings(); };
   }
 
-  restoreReadingPosition(position: ReturnType<StageScrollAdapter['getAnchor']>) {
-    this.scroll.cancelPendingNavigation();
+  restoreReadingPosition(position: ScrollAnchor | null) {
     this.scroll.restoreAnchor(position);
   }
 
@@ -262,10 +247,6 @@ export class ViewerStage {
     return this.scroll.onLayoutReady(listener);
   }
 
-  onStrategyChange(listener: (strategy: ScrollStrategy) => void) {
-    return this.scroll.onStrategyChange(listener);
-  }
-
   reveal(pageIndex: number, rects: Rect[], options?: Parameters<StageScrollAdapter['reveal']>[2]) {
     return this.scroll.reveal(pageIndex, rects, options);
   }
@@ -279,7 +260,7 @@ export class ViewerStage {
       dispose(); current = ready;
       dispose = ready ? this.installReady() : () => {};
     };
-    const unsubscribe = this.registry.subscribe?.(connect) ?? (() => {});
+    const unsubscribe = this.registry.subscribe(connect);
     connect();
     return () => { unsubscribe(); dispose(); };
   }
@@ -324,9 +305,9 @@ export class ViewerStage {
         spread: this.spread?.getSettings().spread ?? SpreadMode.None,
       });
     };
-    this.cleanup = [
+    const cleanup = [
       this.scroll.onPageChange(sync), this.scroll.onLayoutReady(sync),
-      this.scroll.onStrategyChange(sync), this.spread?.onSettingsChanged(sync) ?? (() => {}),
+      this.spread?.onSettingsChanged(sync) ?? (() => {}),
       interaction?.onToolChanged(({ toolId }) => {
         if (toolId !== READING_REGION_MODE) {
           origin = null;
@@ -338,13 +319,13 @@ export class ViewerStage {
     return () => {
       this.cancelRegionSelection();
       this.scroll.cancelPendingNavigation();
-      this.cleanup.splice(0).forEach((dispose) => dispose());
+      cleanup.forEach(dispose => dispose());
       unregisterRegionHandler?.();
       unregisterRegionTool?.();
     };
   }
 
-  goToPage(pageNumber: number, behavior: ScrollBehavior = 'instant') {
+  goToPage(pageNumber: number, behavior: ScrollBehaviorKind = 'instant') {
     if (!this.state.totalPages || !Number.isFinite(pageNumber)) return;
     const target = Math.min(this.state.totalPages, Math.max(1, Math.trunc(pageNumber)));
     // Update synchronously so several inputs in one React frame accumulate.
@@ -396,14 +377,13 @@ export class ViewerStage {
     if (strategy === ScrollStrategy.Horizontal) spread = SpreadMode.None;
     this.transitioning = true;
     try {
-      this.scroll.preserveView(() => {
-        this.spread?.updateSettings({ spread, layout: strategy });
-        const zoom = this.spread;
-        if (strategy === ScrollStrategy.Horizontal) {
-          const fit = this.getFitScales();
-          if (fit && fit.height > 0) zoom?.zoomTo(fit.height);
-        } else if (spread !== SpreadMode.None) zoom?.zoomTo({ mode: ZoomMode.FitWidth });
-      });
+      this.scroll.cancelPendingNavigation();
+      const native = this.spread;
+      native?.updateSettings({ spread, layout: strategy });
+      if (strategy === ScrollStrategy.Horizontal) {
+        const fit = this.getFitScales();
+        if (fit && fit.height > 0) native?.zoomTo(fit.height);
+      } else if (spread !== SpreadMode.None) native?.zoomTo({ mode: ZoomMode.FitWidth });
     } finally {
       this.transitioning = false;
       this.publish({ strategy: this.scroll.getStrategy(), spread: this.spread?.getSettings().spread ?? SpreadMode.None });

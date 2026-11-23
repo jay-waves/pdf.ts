@@ -1,62 +1,83 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { createPdfWorker } from '../apps/engine/pdf-worker-transport.ts';
+import { PdfWorkerTransport } from '../apps/engine/pdf-worker-transport.ts';
 
-for (const shared of [false, true]) test(`visibility follows ${shared ? 'shared and fallback' : 'dedicated'} transport lifecycle`, async t => {
-  const originals = new Map(['window', 'document', 'Worker', 'SharedWorker', 'navigator'].map(key => [key, Object.getOwnPropertyDescriptor(globalThis, key)]));
-  t.after(() => {
-    for (const [key, descriptor] of originals) {
-      if (descriptor) Object.defineProperty(globalThis, key, descriptor); else delete globalThis[key];
-    }
-  });
+function setup(t, shared = true) {
   const endpoints = [];
-  class Endpoint extends EventTarget {
+  let lease;
+  class Port extends EventTarget {
     messages = [];
-    constructor() { super(); endpoints.push(this); }
     postMessage(message) { this.messages.push(message); }
-    terminate() { this.terminated = true; }
+    start() {}
+    close() { this.closed = true; }
   }
-  class Shared extends EventTarget {
-    port = new Endpoint();
-    constructor() {
-      super();
-      this.port.start = () => {};
-      this.port.close = () => { this.port.closed = true; };
-    }
+  class Worker extends EventTarget {
+    port = new Port();
+    constructor() { super(); endpoints.push(this); }
   }
-  const window = new EventTarget(), document = new EventTarget();
-  document.visibilityState = 'hidden';
-  for (const [key, value] of Object.entries({ window, document, Worker: Endpoint, SharedWorker: shared ? Shared : undefined,
-    navigator: { locks: { request: async (_name, _options, callback) => callback() } } })) {
+  const window = new EventTarget();
+  const document = Object.assign(new EventTarget(), { visibilityState: 'hidden' });
+  class ErrorEvent extends Event {
+    constructor(type, { message }) { super(type); this.message = message; }
+  }
+  const globals = { window, document, ErrorEvent, SharedWorker: shared ? Worker : undefined,
+    navigator: { locks: { request: (_name, _options, callback) => (lease = Promise.resolve().then(callback)) } } };
+  for (const [key, value] of Object.entries(globals)) {
+    const original = Object.getOwnPropertyDescriptor(globalThis, key);
     Object.defineProperty(globalThis, key, { configurable: true, value });
+    t.after(() => {
+      if (original) Object.defineProperty(globalThis, key, original);
+      else delete globalThis[key];
+    });
   }
-  const transport = createPdfWorker();
-  t.after(() => transport.terminate());
-  transport.postMessage({ type: 'init', options: {} });
-  let endpoint = endpoints.at(-1);
-  assert.deepEqual(endpoint.messages[0], { type: 'visibility', visible: false });
-  assert.equal(endpoint.messages[1].type, 'init');
-  if (shared) {
-    endpoint.dispatchEvent(new MessageEvent('message', { data: { type: 'error', error: 'startup failed' } }));
-    assert.equal(endpoint.closed, true);
-    endpoint = endpoints.at(-1);
-    assert.deepEqual(endpoint.messages[0], { type: 'visibility', visible: false });
-    assert.equal(endpoint.messages[1].type, 'init');
-  }
+  const transport = new PdfWorkerTransport();
+  const errors = [];
+  transport.addEventListener('error', event => errors.push(event.message));
+  transport.start({});
+  return { transport, window, document, endpoints, errors, lease };
+}
+
+test('the shared session starts hidden, follows visibility and BFCache, then releases its lock', async t => {
+  const { transport, window, document, endpoints, lease } = setup(t);
+  await Promise.resolve();
+  const [{ port }] = endpoints;
+  assert.deepEqual(port.messages[0], { type: 'visibility', visible: false });
+  assert.equal(port.messages[1].type, 'init');
+  assert.match(port.messages[1].lease, /^pdf-ts-session:/);
+  port.dispatchEvent(new MessageEvent('message', { data: { type: 'ready' } }));
   document.visibilityState = 'visible';
   document.dispatchEvent(new Event('visibilitychange'));
-  assert.deepEqual(endpoint.messages.at(-1), { type: 'visibility', visible: true });
-  const hide = new Event('pagehide');
-  Object.defineProperty(hide, 'persisted', { value: true });
-  window.dispatchEvent(hide);
-  assert.deepEqual(endpoint.messages.at(-1), { type: 'visibility', visible: false });
-  assert.equal(endpoint.terminated, undefined);
+  assert.deepEqual(port.messages.at(-1), { type: 'visibility', visible: true });
+  window.dispatchEvent(Object.assign(new Event('pagehide'), { persisted: true }));
+  assert.deepEqual(port.messages.at(-1), { type: 'visibility', visible: false });
+  assert.equal(port.closed, undefined);
   window.dispatchEvent(new Event('pageshow'));
-  assert.deepEqual(endpoint.messages.at(-1), { type: 'visibility', visible: true });
+  assert.deepEqual(port.messages.at(-1), { type: 'visibility', visible: true });
+  window.dispatchEvent(Object.assign(new Event('pagehide'), { persisted: false }));
   transport.terminate();
-  const count = endpoint.messages.length;
+  await lease;
+  assert.equal(port.closed, true);
+  assert.deepEqual(port.messages.at(-1), { type: 'disconnect' });
+  const count = port.messages.length;
   document.dispatchEvent(new Event('visibilitychange'));
   window.dispatchEvent(new Event('pageshow'));
-  assert.equal(endpoint.messages.length, count, 'no messages after termination');
-  assert.equal(endpoint.terminated, true);
+  assert.equal(port.messages.length, count);
+});
+
+test('a shared worker startup error closes the port and releases the lock', async t => {
+  const { transport, endpoints, errors, lease } = setup(t);
+  await Promise.resolve();
+  const [{ port }] = endpoints;
+  port.dispatchEvent(new MessageEvent('message', { data: { type: 'error', error: 'startup failed' } }));
+  await lease;
+  assert.deepEqual(errors, ['startup failed']);
+  assert.equal(port.closed, true);
+  assert.equal(transport.postMessage({ type: 'call' }), false);
+});
+
+test('missing SharedWorker surfaces the browser requirement', async t => {
+  const { endpoints, errors } = setup(t, false);
+  await Promise.resolve();
+  assert.equal(endpoints.length, 0);
+  assert.match(errors[0], /requires SharedWorker and Web Locks/);
 });

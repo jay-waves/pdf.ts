@@ -284,7 +284,7 @@ export function ContextMenu({
         });
         setMenu(null);
     } }] : []),
-    ...(Boolean(platform.ai) && isLlmEnabled(platform.getPreference) ? [{ label: 'LLM', icon: Send, action: () => {
+    ...(isLlmEnabled(platform.getPreference) ? [{ label: 'LLM', icon: Send, action: () => {
       dispatch({ type: 'ui/open-overlay', overlay: { type: 'translation', request: { documentId, anchor: menu, mode: 'llm' } } });
       setMenu(null);
     } }] : []),

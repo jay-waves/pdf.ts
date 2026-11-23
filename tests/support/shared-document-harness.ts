@@ -10,7 +10,7 @@ import { selectionPlugin } from '@embedpdf/plugin-selection';
 import { createSharedPdfEngine, sharedHistoryPlugin } from '../../apps/engine/shared-document-client';
 
 export async function openBytes(bytes: number[], identity: string | FileSystemFileHandle = 'v3-kernel-test') {
-  const session = createSharedPdfEngine({ defaultFallbackFonts: false });
+  const session = createSharedPdfEngine();
   session.client.setIdentity(identity);
   const kernel = createKernel({ engine: session.engine, plugins: [stagePlugin(), renderPlugin(), interactionPlugin(), selectionPlugin(), annotationPlugin(), sharedHistoryPlugin(), formPlugin()] });
   await kernel.start();

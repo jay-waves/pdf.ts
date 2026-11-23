@@ -1,8 +1,5 @@
 import { createStore } from 'zustand/vanilla';
 
-type ViewerDiagnosticsSnapshot = { rasterPixels: number; rasterImages: number; errors: string[] };
-const EMPTY_SNAPSHOT: ViewerDiagnosticsSnapshot = { rasterPixels: 0, rasterImages: 0, errors: [] };
-
 const MAX_ERROR_EXCERPTS = 5;
 const MAX_ERROR_LENGTH = 800;
 
@@ -10,13 +7,13 @@ function describeError(value: unknown) {
   if (value instanceof Error) return value.stack || `${value.name}: ${value.message}`;
   if (typeof value === 'string') return value;
   try {
-    return JSON.stringify(value);
+    return JSON.stringify(value) ?? String(value);
   } catch {
     return String(value);
   }
 }
 
-export const viewerDiagnosticsStore = createStore<ViewerDiagnosticsSnapshot>(() => EMPTY_SNAPSHOT);
+export const viewerDiagnosticsStore = createStore<{ errors: string[] }>(() => ({ errors: [] }));
 
 export function recordViewerError(value: unknown) {
   const description = describeError(value).trim();
@@ -27,13 +24,6 @@ export function recordViewerError(value: unknown) {
   const entry = `[${new Date().toLocaleTimeString()}] ${excerpt}`;
   viewerDiagnosticsStore.setState((state) => ({
     errors: [...state.errors, entry].slice(-MAX_ERROR_EXCERPTS),
-  }));
-}
-
-export function resetViewerDiagnostics() {
-  viewerDiagnosticsStore.setState((state) => ({
-    ...EMPTY_SNAPSHOT,
-    errors: state.errors,
   }));
 }
 
@@ -57,14 +47,4 @@ export function installErrorDiagnostics() {
     window.removeEventListener('error', onError);
     window.removeEventListener('unhandledrejection', onUnhandledRejection);
   };
-}
-
-export function sampleRasterPixels(root: ParentNode = document) {
-  const images = [...root.querySelectorAll<HTMLImageElement>('.pdf-render img')];
-  const rasterPixels = images.reduce((total, image) => total + image.naturalWidth * image.naturalHeight, 0);
-  const rasterImages = images.length;
-  const current = viewerDiagnosticsStore.getState();
-  if (rasterPixels !== current.rasterPixels || rasterImages !== current.rasterImages) {
-    viewerDiagnosticsStore.setState({ rasterPixels, rasterImages });
-  }
 }

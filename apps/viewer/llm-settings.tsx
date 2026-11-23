@@ -1,173 +1,116 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { platform } from '#platform';
-import type { AiConfig, AiConfigUpdate } from '../ai/types';
-import { createDefaultAiConfig } from '../ai/config';
+import type { AiConfigUpdate } from '../ai/types';
+import { getErrorMessage } from '../shared/utils';
+import { useSettingsAutosave } from './use-settings-autosave';
 import { SettingsToggle } from './settings-toggle';
 import styles from './llm-settings.module.css';
 import { SettingsCard } from '../components/settings-card';
-
-const EMPTY_CONFIG = createDefaultAiConfig();
-// Keep saves ordered even when the settings dialog is closed and reopened.
-let saveQueue: Promise<void> = Promise.resolve();
-const supportsLlm = Boolean(platform.ai);
 
 export function LlmSettings({ enabled, onEnabledChange }: {
   enabled: boolean;
   onEnabledChange(enabled: boolean): void;
 }) {
-  const [config, setConfig] = useState<AiConfig>(EMPTY_CONFIG);
-  const [apiKey, setApiKey] = useState('');
-  const [loaded, setLoaded] = useState(false);
+  const { ai } = platform;
+  const [draft, setDraft] = useState(() => ({ config: ai.getConfig(), apiKey: '' }));
+  const { config, apiKey } = draft;
   const [status, setStatus] = useState('');
   const [error, setError] = useState('');
+  const [testing, setTesting] = useState<AbortController>();
+  const autosave = useSettingsAutosave();
+  useEffect(() => () => testing?.abort(), [testing]);
 
-  const draft = useRef({ config: EMPTY_CONFIG, apiKey: '', revision: 0 });
-  const dirty = useRef(false);
-  const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
-  const mounted = useRef(false);
-  const flush = useRef<() => void>(() => {});
+  const cancelTest = () => {
+    testing?.abort();
+    setTesting(undefined);
+  };
 
-  useEffect(() => {
-    mounted.current = true;
-    return () => {
-      mounted.current = false;
-      clearTimeout(timer.current);
-      flush.current();
-    };
-  }, []);
-
-  useEffect(() => {
-    if (!supportsLlm) return;
-    let active = true;
-    void saveQueue.then(() => platform.ai!.getConfig()).then((value) => {
-      if (!active) return;
-      // Preserve edits made while the browser configuration is loading.
-      const next = draft.current.revision === 0 ? value : {
-        ...draft.current.config,
-        apiKeyConfigured: value.apiKeyConfigured,
-        totalTokens: value.totalTokens,
-      };
-      draft.current.config = next;
-      setConfig(next);
-      setLoaded(true);
-    }).catch((failure) => {
-      if (active) {
-        setError(failure instanceof Error ? failure.message : 'Could not load LLM settings.');
-      }
-    });
-    return () => { active = false; };
-  }, []);
-
-  const save = () => {
-    clearTimeout(timer.current);
-    if (!dirty.current) return;
-    if (!supportsLlm) {
-      if (mounted.current) setStatus('LLM is unavailable in this environment.');
-      return;
-    }
-    if (!loaded) return;
-    dirty.current = false;
-    const snapshot = draft.current;
-    const update: AiConfigUpdate = {
-      rememberApiKey: snapshot.config.rememberApiKey,
-      model: snapshot.config.model.trim(),
-      baseUrl: snapshot.config.baseUrl.trim().replace(/\/+$/, ''),
-      ...(snapshot.apiKey.trim() ? { apiKey: snapshot.apiKey.trim() } : {}),
-    };
-    if (mounted.current) { setError(''); setStatus('Saving…'); }
-    saveQueue = saveQueue.then(async () => {
+  const edit = (next: typeof draft, debounce = true) => {
+    cancelTest();
+    setDraft(next);
+    setError('');
+    setStatus(debounce ? 'Saving…' : '');
+    autosave.schedule(report => {
       try {
-        await platform.ai!.configure(update);
-        const saved = await platform.ai!.getConfig();
-        if (!mounted.current) return;
-        // A slow response must never replace text typed after this save began.
-        if (draft.current.revision !== snapshot.revision) return;
-        draft.current = { config: saved, apiKey: '', revision: snapshot.revision };
-        setConfig(saved); setApiKey('');
-        setStatus(saved.rememberApiKey ? 'Saved in this browser.' : 'Settings saved. API key stays in memory until this page reloads or closes.');
+        const saved = ai.configure({
+          model: next.config.model,
+          baseUrl: next.config.baseUrl,
+          rememberApiKey: next.config.rememberApiKey,
+          ...(next.apiKey.trim() ? { apiKey: next.apiKey } : {}),
+        });
+        if (report) {
+          setDraft({ config: saved, apiKey: '' });
+          setError('');
+          setStatus(saved.rememberApiKey ? 'Saved in this browser.' : 'Settings saved. API key stays in memory until this page reloads or closes.');
+        }
+        return true;
       } catch (failure) {
-        if (!mounted.current || draft.current.revision !== snapshot.revision) return;
-        dirty.current = true;
-        setStatus('');
-        setError(failure instanceof Error ? failure.message : 'Could not save LLM settings.');
+        if (report) {
+          setStatus('');
+          setError(getErrorMessage(failure, 'Could not save LLM settings.'));
+        }
+        return false;
       }
-    });
-  };
-  flush.current = save;
-  useEffect(() => {
-    if (loaded) flush.current();
-  }, [loaded]);
-
-  const scheduleSave = () => {
-    draft.current = { ...draft.current, revision: draft.current.revision + 1 };
-    dirty.current = true;
-    setError(''); setStatus('Saving…');
-    clearTimeout(timer.current);
-    timer.current = setTimeout(() => flush.current(), 500);
-  };
-  const edit = (field: 'model' | 'baseUrl', value: string) => {
-    const updated = { ...draft.current.config, [field]: value };
-    draft.current = { ...draft.current, config: updated };
-    setConfig(updated);
-    scheduleSave();
+    }, debounce);
   };
 
-  const runAction = async (action: 'test' | 'reset' | 'clear') => {
-    clearTimeout(timer.current);
-    save();
-    setError(''); setStatus(action === 'test' ? 'Testing…' : 'Saving…');
+  const configure = (update: AiConfigUpdate) => {
+    cancelTest();
+    autosave.discard();
+    setError('');
+    setStatus('');
     try {
-      await saveQueue;
-      if (dirty.current && action === 'test') throw new Error('Save valid LLM settings before testing the connection.');
-      if (action === 'test') await platform.ai!.request({ text: 'hello' });
-      if (action === 'clear') await platform.ai!.configure({ apiKey: '', rememberApiKey: false });
-      if (action === 'reset') await platform.ai!.configure({ reset: true });
-      const value = await platform.ai!.getConfig();
-      draft.current = { config: value, apiKey: '', revision: draft.current.revision + 1 };
-      setConfig(value); setApiKey('');
-      setStatus(action === 'test' ? 'LLM connection successful.' : '');
+      setDraft({ config: ai.configure(update), apiKey: '' });
     } catch (failure) {
-      setStatus('');
-      setError(failure instanceof Error ? failure.message : 'LLM action failed.');
+      setDraft({ config: ai.getConfig(), apiKey: '' });
+      setError(getErrorMessage(failure, 'Could not save LLM settings.'));
     }
   };
 
-  return <SettingsCard asChild><form className={styles.editorPanel} data-enabled={enabled} onBlur={() => save()} onSubmit={(event) => { event.preventDefault(); save(); }}>
-    <div className={styles.heading}><div><h2>LLM</h2><p>{supportsLlm
-      ? 'Connect directly to an OpenAI-compatible model. The provider must allow browser requests (CORS).'
-      : 'LLM is unavailable in this environment.'}</p></div><SettingsToggle label="Enable LLM" checked={enabled}
-      onCheckedChange={(value) => {
-        onEnabledChange(value);
-      }} /></div>
-    <fieldset disabled={!enabled || !loaded} className={styles.fieldset}>
+  const testConnection = async () => {
+    if (!autosave.flush()) return;
+    const test = new AbortController();
+    setTesting(test);
+    setError('');
+    setStatus('Testing…');
+    try {
+      await ai.request({ text: 'hello' }, test.signal);
+      if (test.signal.aborted) return;
+      const { totalTokens } = ai.getConfig();
+      setDraft(current => ({ ...current, config: { ...current.config, totalTokens } }));
+      setStatus('LLM connection successful.');
+    } catch (failure) {
+      if (test.signal.aborted) return;
+      setStatus('');
+      setError(getErrorMessage(failure, 'LLM connection failed.'));
+    } finally {
+      if (!test.signal.aborted) setTesting(undefined);
+    }
+  };
+
+  return <SettingsCard asChild><form className={styles.editorPanel} data-enabled={enabled} onBlur={autosave.flush} onSubmit={event => { event.preventDefault(); autosave.flush(); }}>
+    <div className={styles.heading}><div><h2>LLM</h2><p>Connect directly to an OpenAI-compatible model. The provider must allow browser requests (CORS).</p></div><SettingsToggle label="Enable LLM" checked={enabled}
+      onCheckedChange={onEnabledChange} /></div>
+    <fieldset disabled={!enabled} className={styles.fieldset}>
       <label className={styles.field}>Model name
-        <input value={config.model} placeholder="Provider model name" spellCheck={false} onChange={(event) => edit('model', event.target.value)} />
+        <input value={config.model} placeholder="Provider model name" spellCheck={false} onChange={(event) => edit({ ...draft, config: { ...config, model: event.target.value } })} />
       </label>
       <label className={styles.field}>Base URL
-        <input type="url" value={config.baseUrl} placeholder="https://…/v1" spellCheck={false} onChange={(event) => edit('baseUrl', event.target.value)} />
+        <input type="url" value={config.baseUrl} placeholder="https://…/v1" spellCheck={false} onChange={(event) => edit({ ...draft, config: { ...config, baseUrl: event.target.value } })} />
       </label>
       <p className={styles.hint}>HTTPS, or HTTP for localhost / 127.0.0.1 / [::1]. Changing the Base URL clears the current key; enter it again for the new endpoint. Redirects are blocked.</p>
       <label className={styles.field}>API key
         <input type="password" autoComplete="off" spellCheck={false} autoCapitalize="none" value={apiKey}
           placeholder={config.apiKeyConfigured ? '*****' : 'API key'}
-          onChange={(event) => {
-            const value = event.target.value;
-            clearTimeout(timer.current);
-            draft.current = { ...draft.current, apiKey: value, revision: draft.current.revision + 1 };
-            dirty.current = true;
-            setApiKey(value); setError(''); setStatus('');
-          }} />
+          onChange={event => edit({ ...draft, apiKey: event.target.value }, false)} />
       </label>
       <div className={styles.storageChoice}>
         <div className={styles.storageRow}>
           <span className={styles.fieldTitle}>Remember API key in this browser</span>
           <SettingsToggle label="Remember API key in this browser" checked={config.rememberApiKey} describedBy="llm-key-storage-risk"
-            onCheckedChange={(checked) => {
-              const updated = { ...draft.current.config, rememberApiKey: checked };
-              draft.current = { ...draft.current, config: updated };
-              setConfig(updated);
-              scheduleSave();
-              flush.current();
+            onCheckedChange={checked => {
+              edit({ ...draft, config: { ...config, rememberApiKey: checked } }, false);
+              autosave.flush();
             }} />
         </div>
         <p id="llm-key-storage-risk" className={styles.hint}>
@@ -177,9 +120,9 @@ export function LlmSettings({ enabled, onEnabledChange }: {
         </p>
       </div>
       <div className={styles.actions}>
-        <button type="button" disabled={!supportsLlm || !loaded} onClick={() => void runAction('test')}>Test</button>
-        <button type="button" disabled={!supportsLlm || !loaded} onClick={() => void runAction('reset')}>Reset</button>
-        <button type="button" disabled={!loaded || !config.apiKeyConfigured} onClick={() => void runAction('clear')}>Clear key</button>
+        <button type="button" disabled={!!testing} onClick={() => void testConnection()}>Test</button>
+        <button type="button" onClick={() => configure({ reset: true })}>Reset</button>
+        <button type="button" disabled={!config.apiKeyConfigured} onClick={() => configure({ apiKey: '', rememberApiKey: false })}>Clear key</button>
         <span className={styles.tokenCount}><strong>{config.totalTokens.toLocaleString()}</strong><span>tokens</span></span>
       </div>
     </fieldset>

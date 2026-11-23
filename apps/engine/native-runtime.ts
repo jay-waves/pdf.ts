@@ -1,3 +1,4 @@
+import { rasterImageData } from '../shared/pdf-raster';
 import { ownEngineResponseBuffer } from './engine-wire';
 import { LocalEngine, PortableImageEncoder, type Transport, type WorkerResponse } from '@embedpdf/engine';
 import { createPdfRuntime, toWrappedPdfiumModule, type PdfRuntimeModule, type Ptr } from '@embedpdf/engine-runtime';
@@ -6,6 +7,8 @@ import { PdfiumFontFallbackManager } from '../fonts/font-fallback-manager';
 import type { PdfFontFallbackConfig } from '../fonts/types';
 import { getThemeRenderGeometry, toReverseByteOrderBitmapColor, type PdfRenderTheme } from './pdf-render-theme';
 import { AdaptivePageCache, PARSED_PAGE_BASE_BUDGET } from './adaptive-page-cache';
+
+export type PdfRuntimeOptions = { wasmUrl?: string; fontFallback?: PdfFontFallbackConfig | null };
 
 /** Small native extensions for features v3 hasn't exposed on its document API yet. */
 function installTheme(runtime: PdfRuntimeModule, getTheme: () => PdfRenderTheme | null) {
@@ -42,10 +45,10 @@ function installTheme(runtime: PdfRuntimeModule, getTheme: () => PdfRenderTheme 
       geometry.fullWidth, geometry.fullHeight, geometry.rotation, flags | 0x20, scheme, pause);
   };
 }
-export async function createNativeRuntime(options: { wasmUrl?: string; fontFallback?: PdfFontFallbackConfig | null }, getTheme: () => PdfRenderTheme | null) {
+export async function createNativeRuntime(options: PdfRuntimeOptions, getTheme: () => PdfRenderTheme | null) {
   const runtime = await createPdfRuntime({ prefer: 'wasm', wasmUrl: options.wasmUrl }); ensureInitialized(runtime);
   installTheme(runtime, getTheme);
-  const fonts = options.fontFallback ? new PdfiumFontFallbackManager(options.fontFallback, () => {}) : null;
+  const fonts = options.fontFallback ? new PdfiumFontFallbackManager(options.fontFallback) : null;
   if (fonts) fonts.initialize(toWrappedPdfiumModule(runtime) as Parameters<typeof fonts.initialize>[0], (data, pointer) => runtime.mem.writeBytes(BigInt(pointer) as Ptr, data));
   const listeners = new Set<(value: WorkerResponse) => void>();
   const host = new WorkerHost(runtime, pack => { for (const listener of listeners) listener(pack.payload); }, {
@@ -70,15 +73,7 @@ export async function createNativeRuntime(options: { wasmUrl?: string; fontFallb
     signal.throwIfAborted();
     const canvas = new OffscreenCanvas(raster.width, raster.height);
     const context = canvas.getContext('2d'); if (!context) throw new Error('Offscreen image encoding is unavailable.');
-    const rowBytes = raster.width * 4;
-    const pixels = raster.stride === rowBytes
-      ? new Uint8ClampedArray(raster.data, 0, rowBytes * raster.height)
-      : new Uint8ClampedArray(rowBytes * raster.height);
-    if (raster.stride !== rowBytes) {
-      const source = new Uint8Array(raster.data);
-      for (let row = 0; row < raster.height; row++) pixels.set(source.subarray(row * raster.stride, row * raster.stride + rowBytes), row * rowBytes);
-    }
-    context.putImageData(new ImageData(pixels, raster.width, raster.height), 0, 0);
+    context.putImageData(rasterImageData(raster), 0, 0);
     const format = options.format ?? 'png'; const mimeType = format === 'webp' ? 'image/webp' : 'image/png';
     const blob = await canvas.convertToBlob({ type: mimeType, quality: options.quality });
     signal.throwIfAborted();

@@ -116,16 +116,10 @@ export function setStoredToolbarPinned(pinned: boolean) {
 function loadViewerThemeSettings(): ViewerThemeSettings {
   const storedLight = platform.getPreference(LIGHT_THEME_STORAGE_KEY);
   const storedDark = platform.getPreference(DARK_THEME_STORAGE_KEY);
-  const light = isLightViewerTheme(storedLight) ? storedLight : 'light';
-  const dark = isDarkViewerThemeValue(storedDark) ? storedDark : 'dark';
-
-  if (storedLight !== null && storedLight !== light) {
-    platform.setPreference(LIGHT_THEME_STORAGE_KEY, light);
-  }
-  if (storedDark !== null && storedDark !== dark) {
-    platform.setPreference(DARK_THEME_STORAGE_KEY, dark);
-  }
-  return { light, dark };
+  return {
+    light: isLightViewerTheme(storedLight) ? storedLight : 'light',
+    dark: isDarkViewerThemeValue(storedDark) ? storedDark : 'dark',
+  };
 }
 
 function getInitialViewerTheme(): ViewerTheme {
@@ -181,15 +175,16 @@ export function toggleViewerColorMode() {
   applyViewerColorMode(manualColorMode);
 }
 
+function readColorMode(systemMode: ViewerColorMode): ViewerColorMode | null {
+  const storedMode = platform.getPreference(COLOR_MODE_STORAGE_KEY);
+  return platform.getPreference(SYSTEM_COLOR_MODE_STORAGE_KEY) === systemMode
+    && (storedMode === 'light' || storedMode === 'dark') ? storedMode : null;
+}
+
 export function initializeViewerTheme() {
   const media = window.matchMedia('(prefers-color-scheme: dark)');
   let systemColorMode = getSystemColorMode(media);
-  const storedMode = platform.getPreference(COLOR_MODE_STORAGE_KEY);
-  const previousSystemMode = platform.getPreference(SYSTEM_COLOR_MODE_STORAGE_KEY);
-  const manualColorMode = previousSystemMode === systemColorMode
-    && (storedMode === 'light' || storedMode === 'dark')
-    ? storedMode
-    : null;
+  const manualColorMode = readColorMode(systemColorMode);
   viewerThemeStore.setState({ manualColorMode });
   platform.setPreference(SYSTEM_COLOR_MODE_STORAGE_KEY, systemColorMode);
   applyViewerColorMode(manualColorMode ?? systemColorMode);
@@ -204,10 +199,7 @@ export function initializeViewerTheme() {
   };
   const syncSharedTheme = () => {
     const mode = getSystemColorMode(media);
-    const storedMode = platform.getPreference(COLOR_MODE_STORAGE_KEY);
-    const storedSystemMode = platform.getPreference(SYSTEM_COLOR_MODE_STORAGE_KEY);
-    const manualColorMode = storedSystemMode === mode && (storedMode === 'light' || storedMode === 'dark')
-      ? storedMode : null;
+    const manualColorMode = readColorMode(mode);
     viewerThemeStore.setState({ settings: loadViewerThemeSettings(), manualColorMode });
     // Receiving a preference must not publish it back to other tabs.
     applyViewerColorMode(manualColorMode ?? mode, false);

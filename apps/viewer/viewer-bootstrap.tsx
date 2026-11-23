@@ -1,15 +1,15 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { usePdfEngine } from './use-pdf-engine';
 import { platform } from '#platform';
-import type { ManagedResource, ViewerResources } from '../platform/types';
+import type { ManagedResource, PlatformDocument } from '../platform/types';
 import { LoadingStatus, VIEWER_STATUS_CLASS } from './pdf-surface';
 import { PDFIUM_FONT_FALLBACK } from '../fonts';
 import { beginStartupLog, completeStartupLog, failStartupLog, writeStartupInfo, writeStartupLogOnce } from './startup-log';
 import { ViewerApp } from './viewer-app';
 import { Welcome } from './welcome';
 
-function useViewerResources(wasmUrl: string) {
-  const [resources, setResources] = useState<ViewerResources>();
+function useInitialDocument() {
+  const [sourceDocument, setSourceDocument] = useState<PlatformDocument | null>();
   const [error, setError] = useState<Error>();
   const managedResourcesRef = useRef(new Set<ManagedResource>());
 
@@ -24,24 +24,18 @@ function useViewerResources(wasmUrl: string) {
 
   useEffect(() => {
     let cancelled = false;
-    writeStartupLogOnce('viewer-resources', 'Loading viewer resources');
-    platform.loadViewerResources(wasmUrl).then((loaded) => {
-      trackResource(loaded.wasm);
-      trackResource(loaded.document?.resource);
-      if (cancelled) {
-        releaseResource(loaded.wasm);
-        releaseResource(loaded.document?.resource);
-      } else {
-        writeStartupInfo(
-          'Viewer resources ready',
-          loaded.document ? 'PDF source attached' : 'waiting for a document',
-        );
-        setResources(loaded);
+    writeStartupLogOnce('pdf-source', 'Loading PDF source');
+    platform.loadInitialDocument().then((loaded) => {
+      trackResource(loaded?.resource);
+      if (cancelled) releaseResource(loaded?.resource);
+      else {
+        writeStartupInfo('PDF source ready', loaded ? 'PDF source attached' : 'waiting for a document');
+        setSourceDocument(loaded ?? null);
       }
     }).catch((reason: unknown) => {
       if (!cancelled) {
         const nextError = reason instanceof Error ? reason : new Error(String(reason));
-        failStartupLog('Unable to load viewer resources', nextError.message);
+        failStartupLog('Unable to load PDF source', nextError.message);
         setError(nextError);
       }
     });
@@ -49,31 +43,32 @@ function useViewerResources(wasmUrl: string) {
     return () => {
       cancelled = true;
     };
-  }, [releaseResource, trackResource, wasmUrl]);
+  }, [releaseResource, trackResource]);
 
   useEffect(() => () => {
     for (const resource of managedResourcesRef.current) resource.release?.();
     managedResourcesRef.current.clear();
   }, []);
 
-  return { resources, setResources, error, trackResource, releaseResource };
+  return { sourceDocument, setSourceDocument, error, trackResource, releaseResource };
 }
 
 export function ViewerBootstrap({ wasmUrl }: { wasmUrl: string }) {
-  const { resources, setResources, error, trackResource, releaseResource } = useViewerResources(wasmUrl);
+  const { sourceDocument, setSourceDocument, error, trackResource, releaseResource } = useInitialDocument();
 
   if (error) {
-    return <div className={`${VIEWER_STATUS_CLASS} text-danger`}>Unable to load PDF resources: {error.message}</div>;
+    return <div className={`${VIEWER_STATUS_CLASS} text-danger`}>Unable to load PDF source: {error.message}</div>;
   }
 
-  if (!resources) {
-    return <LoadingStatus label="Loading PDF resources…" />;
+  if (sourceDocument === undefined) {
+    return <LoadingStatus label="Loading PDF source…" />;
   }
 
   return (
     <ReadyViewer
-      resources={resources}
-      setResources={setResources}
+      wasmUrl={wasmUrl}
+      sourceDocument={sourceDocument}
+      setSourceDocument={setSourceDocument}
       trackResource={trackResource}
       releaseResource={releaseResource}
     />
@@ -81,30 +76,28 @@ export function ViewerBootstrap({ wasmUrl }: { wasmUrl: string }) {
 }
 
 function ReadyViewer({
-  resources,
-  setResources,
+  wasmUrl,
+  sourceDocument,
+  setSourceDocument,
   trackResource,
   releaseResource,
 }: {
-  resources: ViewerResources;
-  setResources(resources: ViewerResources): void;
+  wasmUrl: string;
+  sourceDocument: PlatformDocument | null;
+  setSourceDocument(document: PlatformDocument): void;
   trackResource(resource?: ManagedResource): void;
   releaseResource(resource?: ManagedResource): void;
 }) {
   const { engine, isLoading, error } = usePdfEngine({
-    wasmUrl: resources.wasm.url,
+    wasmUrl,
     fontFallback: PDFIUM_FONT_FALLBACK,
   });
 
   useEffect(() => {
-    if (!isLoading) releaseResource(resources.wasm);
-  }, [isLoading, releaseResource, resources.wasm]);
-
-  useEffect(() => {
-    if (engine && platform.openLocalDocument && !resources.document) {
+    if (engine && !sourceDocument) {
       completeStartupLog('Viewer ready', 'choose a PDF document');
     }
-  }, [engine, resources.document]);
+  }, [engine, sourceDocument]);
 
   if (!engine) {
     if (isLoading) {
@@ -117,27 +110,22 @@ function ReadyViewer({
     );
   }
 
-  if (platform.openLocalDocument && !resources.document) {
-    const openLocalDocument = platform.openLocalDocument;
-    const useDocument = (document: NonNullable<ViewerResources['document']>) => {
+  if (!sourceDocument) {
+    return <Welcome onOpen={async file => {
+      const document = await platform.openLocalDocument(file);
+      if (!document) return;
       beginStartupLog(`PDF.ts ${__PDF_TS_BUILD_INFO__}`);
       writeStartupInfo('Local document selected', document.name ?? 'PDF document');
       trackResource(document.resource);
-      setResources({ ...resources, document });
-    };
-    return <Welcome
-      onOpen={async (file) => {
-        const document = await openLocalDocument(file);
-        if (document) useDocument(document);
-      }}
-    />;
+      setSourceDocument(document);
+    }} />;
   }
 
   return (
     <ViewerApp
-      key={resources.document?.resource.url}
+      key={sourceDocument.resource.url}
       engine={engine}
-      sourceDocument={resources.document}
+      sourceDocument={sourceDocument}
       onResourceConsumed={releaseResource}
     />
   );

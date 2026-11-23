@@ -9,9 +9,8 @@ const errors = [];
 context.on('page', page => { page.on('pageerror', error => errors.push(error.message));
   if (process.env.DEBUG_PDF) page.on('console', m => console.log(m.type(), m.text())); });
 await context.route('**/shared-test', route => route.fulfill({ contentType: 'text/html', body: 'Shared editing test' }));
-async function tab(identity = 'same-file', fallback = false) {
+async function tab(identity = 'same-file') {
   const page = await context.newPage(); page.setDefaultTimeout(15000);
-  if (fallback) await page.addInitScript(() => { window.SharedWorker = undefined; });
   await page.goto(`${base}/shared-test`);
   await page.evaluate(async ({ identity, bytes }) => {
     const { openBytes } = await import('/tests/support/shared-document-harness.ts');
@@ -40,7 +39,9 @@ try {
   await a.evaluate(() => session.history.undo()); await b.waitForFunction(() => session.form.list()[0].value === 'initial');
   await b.evaluate(() => session.history.redo()); await a.waitForFunction(() => session.form.list()[0].value === 'cross-tab form');
   console.log('PASS native plugin mirrors, global annotation/form undo and redo across tabs');
-  const late = await tab(); assert.deepEqual((await ids(late)).sort(), ['a', 'b']);
+  const late = await tab();
+  await seen(late, 'a'); await seen(late, 'b');
+  assert.deepEqual((await ids(late)).sort(), ['a', 'b']);
   await close(a); await create(b, 'survivor'); await seen(late, 'survivor');
   await close(late); await close(b);
   const reopened = await tab(); await seen(reopened, 'survivor'); await close(reopened);
@@ -49,8 +50,7 @@ try {
   const ha = await tab('handle:same.pdf'), hb = await tab('handle:same.pdf');
   await create(ha, 'handle-shared'); await seen(hb, 'handle-shared');
   await close(ha); await close(hb);
-  const fallback = await tab('fallback', true); await create(fallback, 'dedicated-worker'); await seen(fallback, 'dedicated-worker'); await close(fallback);
-  console.log('PASS isSameEntry file-handle identity and dedicated-worker fallback');
+  console.log('PASS isSameEntry file-handle identity');
 
   // Close immediately after committed edits, while the debounce/write can still be pending.
   const closing = await tab('close-pending-draft');

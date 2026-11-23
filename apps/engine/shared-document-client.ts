@@ -7,9 +7,9 @@ import { AbortablePromise, checkCapability, checkPluginPermission, pluginOfPermi
   type Engine, type DocumentHandle, type DocumentEvent, type DocumentSecurityService, type OpenInput, type OpenOptions,
   type PageRef } from '@embedpdf/engine-core/runtime';
 import type { PdfRenderTheme } from './pdf-render-theme';
-import type { PdfFontFallbackConfig, PdfFontDiagnostic } from '../fonts/types';
-import type { LocalEngineRecipeOptions } from '@embedpdf/engine';
-import { createPdfWorker } from './pdf-worker-transport';
+import type { PdfFontDiagnostic } from '../fonts/types';
+import type { PdfRuntimeOptions } from './native-runtime';
+import { PdfWorkerTransport } from './pdf-worker-transport';
 import type { AdaptivePageCache } from './adaptive-page-cache';
 import type { SharedDocumentSnapshot, SharedFileIdentity } from './shared-document-host';
 
@@ -18,47 +18,63 @@ export function getSharedDocumentClient(engine: Engine) { return clients.get(eng
 export function getRuntimeDocument(engine: Engine, id: string) { return clients.get(engine)?.getDocument(id) ?? null; }
 type Security = Pick<DocumentSecurityService, 'state' | 'scope' | 'identity' | 'passwordPrompt'>;
 type Path = Array<string | { page: PageRef } | { with: unknown }>;
-function emitter<T>() { const listeners = new Set<(value: T) => void>(); return { on(fn: (value: T) => void) { listeners.add(fn); return () => { listeners.delete(fn); }; }, emit(value: T) { for (const fn of listeners) fn(value); } }; }
+const documentServices = new Set(['metadata', 'annotations', 'actions', 'attachments', 'forms', 'fonts', 'outline', 'search', 'render', 'pages', 'redaction', 'signatures', 'text', 'measure', 'pieceInfo', 'custom']);
+
+function emitter<T>() {
+  const listeners = new Set<(value: T) => void>();
+  return {
+    on(fn: (value: T) => void) { listeners.add(fn); return () => { listeners.delete(fn); }; },
+    emit(value: T) { for (const fn of listeners) fn(value); },
+    clear() { listeners.clear(); },
+  };
+}
+
+type OpenReply = { id: string; security: Security; snapshot: SharedDocumentSnapshot };
+type NativeDocument = OpenReply & {
+  handles: Map<string, { handle: DocumentHandle; events: ReturnType<typeof emitter<DocumentEvent>> }>;
+};
+
 /** A v3 Engine boundary. All mutation results and events come from one worker-owned document. */
 export class SharedDocumentClient {
   readonly engine: Engine;
   readonly changes = emitter<SharedDocumentSnapshot>();
   private sequence = 0;
   private calls = new Map<string, { resolve(value: any): void; reject(error: unknown): void }>();
-  private aliases = new Map<string, string>();
-  private documents = new Map<string, DocumentHandle>();
-  private snapshots = new Map<string, SharedDocumentSnapshot>();
-  private events = new Map<string, ReturnType<typeof emitter<DocumentEvent>>>();
-  private securities = new Map<string, Security>();
-  private scopes = new Map<string, readonly string[]>();
+  private readonly nativeDocuments = new Map<string, NativeDocument>();
+  private readonly documentsByPublicId = new Map<string, NativeDocument>();
+  private readonly opening = new Set<Promise<DocumentHandle>>();
   private writers = new Map<string, PdfFileWriter>();
   private identity?: SharedFileIdentity;
   private draftLocation?: DraftLocation;
   readonly flushers = new Set<() => Promise<void>>();
   readonly ready: Promise<void>;
-  constructor(private worker: Worker, options: LocalEngineRecipeOptions & { fontFallback?: PdfFontFallbackConfig | null } = {}) {
+  constructor(private worker: PdfWorkerTransport, options: PdfRuntimeOptions = {}) {
     this.ready = new Promise((resolve, reject) => {
       worker.addEventListener('message', event => {
-        const m = event.data;
+        const m = (event as MessageEvent).data;
         if (m.type === 'ready') resolve();
-        if (m.type === 'error') reject(new Error(m.error || 'PDF engine initialization failed.'));
         if (m.type === 'result') {
           const call = this.calls.get(m.id); if (!call) return; this.calls.delete(m.id);
           if (m.error) call.reject(Object.assign(new Error(m.error.message), m.error)); else call.resolve(decodeEngineResult(m.result));
         }
         if (m.type === 'sharedDocument') {
-          this.snapshots.set(m.snapshot.documentId, m.snapshot);
-          for (const [id, nativeId] of this.aliases) if (nativeId === m.snapshot.documentId) this.changes.emit({ ...m.snapshot, documentId: id });
+          const document = this.nativeDocuments.get(m.snapshot.documentId);
+          if (!document) return;
+          document.snapshot = m.snapshot;
+          for (const id of document.handles.keys()) this.changes.emit({ ...document.snapshot, documentId: id });
         }
-        if (m.type === 'securityState') this.securities.set(m.documentId, m.security);
-        if (m.type === 'documentEvent') {
-          this.securities.set(m.documentId, m.security);
-          this.events.get(m.documentId)?.emit(m.event);
+        if (m.type === 'securityState' || m.type === 'documentEvent') {
+          const document = this.nativeDocuments.get(m.documentId);
+          if (!document) return;
+          document.security = m.security;
+          if (m.type === 'documentEvent') {
+            for (const { events } of document.handles.values()) events.emit(m.event);
+          }
         }
         if (m.type === 'writePdf') void this.write(m);
       });
       worker.addEventListener('error', event => {
-        const error = new Error(event.message || 'PDF worker failed.'); reject(error);
+        const error = new Error((event as ErrorEvent).message); reject(error);
         for (const call of this.calls.values()) call.reject(error); this.calls.clear();
       });
     });
@@ -66,41 +82,92 @@ export class SharedDocumentClient {
       canOpenFiles: true,
       open: (input, openOptions) => this.open(input, openOptions),
       destroy: () => AbortablePromise.run(async () => {
-        await Promise.all([...this.documents.values()].map(doc => doc.close())); this.worker.terminate();
-        for (const call of this.calls.values()) call.reject(new Error('PDF engine disposed.')); this.calls.clear();
+        try {
+          await Promise.all([...this.documentsByPublicId.keys()].map(id => this.getDocument(id)?.close()));
+        } finally {
+          this.worker.terminate();
+          for (const call of this.calls.values()) call.reject(new Error('PDF engine disposed.'));
+          this.calls.clear();
+        }
       }),
     };
     clients.set(this.engine, this);
-    worker.postMessage({ type: 'init', options });
+    worker.start(options);
   }
   private rpc<T>(type: string, data: object = {}): AbortablePromise<T> {
     const id = `rpc-${++this.sequence}`;
     return new AbortablePromise<T>((resolve, reject, _progress, signal) => {
       this.calls.set(id, { resolve, reject });
-      signal.addEventListener('abort', () => { this.calls.delete(id); this.worker.postMessage({ type: 'abort', id }); }, { once: true });
-      void this.ready.then(() => { if (!signal.aborted) this.worker.postMessage({ ...data, type, id }); }).catch(reject);
+      let sent = false;
+      signal.addEventListener('abort', () => {
+        if (this.calls.delete(id) && sent) this.worker.postMessage({ type: 'abort', id });
+      }, { once: true });
+      void this.ready.then(() => {
+        if (signal.aborted) return;
+        sent = this.worker.postMessage({ ...data, type, id });
+        if (!sent) throw new Error('Shared PDF worker is disconnected.');
+      }).catch(error => { this.calls.delete(id); reject(error); });
     });
   }
   private open(input: OpenInput, options?: OpenOptions): AbortablePromise<DocumentHandle> {
-    return AbortablePromise.run(async signal => {
-      const reply = await this.rpc<{ id: string; security: Security; snapshot: SharedDocumentSnapshot }>('open', {
+    const id = 'id' in input ? input.id : undefined;
+    const existing = id ? this.getDocument(id) : null;
+    if (existing) return AbortablePromise.resolveValue(existing);
+    const opening = AbortablePromise.run(async signal => {
+      const reply = await this.rpc<OpenReply>('open', {
         args: [input, options, this.identity ?? `unshared:${crypto.randomUUID()}`, this.draftLocation],
       }).abortWith(signal);
-      return this.attachDocument(reply, 'id' in input && input.id ? input.id : reply.id, options?.scope ?? ['*']);
+      const publicId = id || reply.id;
+      const attached = this.getDocument(publicId);
+      if (attached) {
+        if (!this.nativeDocuments.has(reply.id)) await this.rpc('close', { documentId: reply.id });
+        return attached;
+      }
+      return this.attachDocument(reply, publicId, options?.scope ?? ['*']);
     });
+    this.opening.add(opening);
+    const settled = () => this.opening.delete(opening);
+    void opening.then(settled, settled);
+    return opening;
   }
   // Keep proxy closures out of open's scope: they must not retain its file bytes.
-  private attachDocument(reply: { id: string; security: Security; snapshot: SharedDocumentSnapshot }, publicId: string, scope: readonly string[]): DocumentHandle {
-    this.securities.set(reply.id, reply.security); this.scopes.set(reply.id, scope);
-    this.snapshots.set(reply.id, reply.snapshot);
-    const existing = this.documents.get(publicId); if (existing) return existing;
-    this.aliases.set(publicId, reply.id);
-    const events = this.events.get(reply.id) ?? emitter<DocumentEvent>(); this.events.set(reply.id, events);
+  private attachDocument(reply: OpenReply, publicId: string, rawScope: readonly string[]): DocumentHandle {
+    let document = this.nativeDocuments.get(reply.id);
+    if (document) {
+      document.snapshot = reply.snapshot;
+      document.security = reply.security;
+    } else {
+      document = { ...reply, handles: new Map() };
+      this.nativeDocuments.set(reply.id, document);
+    }
+    const handle = this.createHandle(document, publicId, [...rawScope]);
+    this.changes.emit({ ...document.snapshot, documentId: publicId });
+    return handle;
+  }
+
+  private createHandle(document: NativeDocument, publicId: string, rawScope: readonly string[]): DocumentHandle {
+    const events = emitter<DocumentEvent>();
     const held: number[] = [];
     const client = this;
+    let closed = false;
+    const rpc = <T>(type: string, data: object) => closed
+      ? AbortablePromise.rejectReason<T>(new Error('PDF document handle is closed.'))
+      : client.rpc<T>(type, { documentId: document.id, ...data });
+    const close = () => AbortablePromise.run(async () => {
+      if (closed) return;
+      closed = true;
+      events.clear();
+      held.length = 0;
+      document.handles.delete(publicId);
+      client.documentsByPublicId.delete(publicId);
+      // An open already sent to the worker may acquire another local handle.
+      while (!document.handles.size && client.opening.size) await Promise.allSettled(client.opening);
+      if (document.handles.size || client.nativeDocuments.get(document.id) !== document) return;
+      client.nativeDocuments.delete(document.id);
+      await client.rpc('close', { documentId: document.id });
+    });
     const security = new Proxy({}, { get(_target, property: string) {
-      const state = client.securities.get(reply.id)!;
-      const rawScope = client.scopes.get(reply.id)!;
+      const state = document.security;
       const flags = state.state.permissions.flags ?? permissionFlagsOf(null);
       if (property in state) return state[property as keyof Security];
       if (property === 'allows') return (permission: string) => pluginOfPermission(permission) === null
@@ -113,47 +180,50 @@ export class SharedDocumentClient {
         ? checkSetGroup('fields', target.groupId, state.identity?.groupId, rawScope)
         : checkFieldAction(action, target.groupId, rawScope, flags);
       if (property === 'fieldRights') return () => fieldRightsOf(rawScope, flags, null, state.identity?.groupId);
-      return (...args: unknown[]) => client.rpc('call', { documentId: reply.id, path: ['security'], method: property, args });
+      return (...args: unknown[]) => rpc('call', { path: ['security'], method: property, args });
     } });
-    const services = new Set(['metadata', 'annotations', 'actions', 'attachments', 'forms', 'fonts', 'outline', 'search', 'render', 'pages', 'redaction', 'signatures', 'text', 'measure', 'pieceInfo', 'custom']);
+    const eventService = {
+      subscribe: events.on,
+      on: (type: string, fn: (event: DocumentEvent) => void) => events.on(event => { if (event.type === type) fn(event); }),
+      lastServerSequence: () => null,
+    };
     const build = (path: Path = []): any => new Proxy({}, { get(_target, property: string | symbol) {
       if (typeof property !== 'string' || property === 'then' || property === 'grant') return undefined;
       if (!path.length && property === 'id') return publicId;
       if (!path.length && property === 'security') return security;
-      if (property === 'events') return { subscribe: events.on, on: (type: string, fn: (e: DocumentEvent) => void) => events.on(e => { if (e.type === type) fn(e); }), lastServerSequence: () => null };
+      if (property === 'events') return eventService;
       if (property === 'objectNumbers') return { take: () => held.shift() ?? null, get held() { return held.length; },
         reserve: (count: number) => AbortablePromise.run(async () => {
-          if (held.length < count) held.push(...await client.rpc<number[]>('reserve', { documentId: reply.id, args: [count - held.length] }));
+          if (held.length < count) held.push(...await rpc<number[]>('reserve', { args: [count - held.length] }));
         }), onLost: () => () => {} };
       if (property === 'page') return (page: PageRef) => build([...path, { page }]);
       if (property === 'with') return (facts: unknown) => build([...path, { with: facts }]);
       if (property === 'ref') return (path.find(p => typeof p === 'object' && 'page' in p) as { page: PageRef } | undefined)?.page;
-      if (services.has(property)) return build([...path, property]);
-      if (property === 'close') return () => AbortablePromise.run(async () => {
-        client.documents.delete(publicId); client.aliases.delete(publicId);
-        if (![...client.aliases.values()].includes(reply.id)) {
-          await client.rpc('close', { documentId: reply.id }); client.events.delete(reply.id); client.snapshots.delete(reply.id);
-          client.securities.delete(reply.id); client.scopes.delete(reply.id);
-        }
-      });
+      if (documentServices.has(property)) return build([...path, property]);
+      if (property === 'close') return close;
       return (...args: unknown[]) => {
-        const task = client.rpc<any>('call', { documentId: reply.id, path, method: property, args });
+        const task = rpc('call', { path, method: property, args });
         if (property === 'setWorkingSet') { void task.catch(() => {}); return; }
         return task;
       };
     } });
-    const doc = build() as DocumentHandle; this.documents.set(publicId, doc);
-    this.changes.emit({ ...reply.snapshot, documentId: publicId });
-    return doc;
+    const handle = build() as DocumentHandle;
+    document.handles.set(publicId, { handle, events });
+    this.documentsByPublicId.set(publicId, document);
+    return handle;
   }
-  private nativeId(id: string) { return this.aliases.get(id) ?? id; }
+
+  private nativeId(id: string) { return this.documentsByPublicId.get(id)?.id ?? id; }
   setRenderTheme(theme: PdfRenderTheme | null) { return this.rpc<boolean>('theme', { args: [theme] }); }
   getRuntimeDiagnostics() { return this.rpc<{ active: boolean; generation: number; documents: number; idleMs: number; parsedPageBudgetBytes: number;
     parsedPageCache: ReturnType<AdaptivePageCache['stats']> | null; decodedImageBudgetBytes: number }>('runtimeDiagnostics'); }
   getFontDiagnostics() { return this.rpc<PdfFontDiagnostic[]>('fontDiagnostics'); }
   setIdentity(identity: SharedFileIdentity, location?: DraftLocation) { this.identity = identity; this.draftLocation = location; }
-  getDocument(id: string) { return this.documents.get(id) ?? null; }
-  getSnapshot(id: string) { const value = this.snapshots.get(this.nativeId(id)); return value ? { ...value, documentId: id } : undefined; }
+  getDocument(id: string) { return this.documentsByPublicId.get(id)?.handles.get(id)?.handle ?? null; }
+  getSnapshot(id: string) {
+    const document = this.documentsByPublicId.get(id) ?? this.nativeDocuments.get(id);
+    if (document) return { ...document.snapshot, documentId: id };
+  }
   getHistory(id: string) { return this.getSnapshot(id)?.history ?? { global: { canUndo: false, canRedo: false } }; }
   request(id: string, method: string, args: unknown[] = []) { return this.rpc<any>('command', { documentId: this.nativeId(id), method, args }); }
   async flush() { await Promise.all([...this.flushers].map(flush => flush())); }
@@ -163,15 +233,19 @@ export class SharedDocumentClient {
     finally { this.writers.delete(writerId); }
   }
   private async write(message: { id: string; writerId: string; plan: PdfWritePlan }) {
+    let output;
     try {
-      const writer = this.writers.get(message.writerId); if (!writer) throw new Error('The save destination is no longer available.');
-      const result = await writer.writeShared(message.plan);
-      this.worker.postMessage({ type: 'writePdfResult', id: message.id, result });
-    } catch (error) { this.worker.postMessage({ type: 'writePdfResult', id: message.id, error: error instanceof Error ? error.message : String(error) }); }
+      const writer = this.writers.get(message.writerId);
+      if (!writer) throw new Error('The save destination is no longer available.');
+      output = { result: await writer.writeShared(message.plan) };
+    } catch (error) {
+      output = { error: error instanceof Error ? error.message : String(error) };
+    }
+    this.worker.postMessage({ type: 'writePdfResult', id: message.id, ...output });
   }
 }
-export function createSharedPdfEngine(options?: LocalEngineRecipeOptions & { fontFallback?: PdfFontFallbackConfig | null }) {
-  const client = new SharedDocumentClient(createPdfWorker(), options); return { engine: client.engine, client };
+export function createSharedPdfEngine(options?: PdfRuntimeOptions) {
+  const client = new SharedDocumentClient(new PdfWorkerTransport(), options); return { engine: client.engine, client };
 }
 export function sharedHistoryPlugin() {
   const base = historyPlugin();

@@ -35,6 +35,13 @@ try {
     await session.annotations.create(0, { nm: 'draft-stamp', subtype: 'stamp', box: { x: 200, y: 200, width: 32, height: 32 } }, { appearance: new Uint8Array(stamp) });
     const field = (await doc.forms.list()).fields[0];
     await session.form.setValue(field.ref, { value: 'draft field value' });
+    const root = (await doc.outline.create({ title: 'Draft chapter', target: { kind: 'goto', destination: { kind: 'fit', page: pageRef } } })).item;
+    const child = (await doc.outline.create({ title: 'Draft section' }, { parent: root.ref })).item;
+    await doc.outline.update(child.ref, { title: 'Renamed section' });
+    await session.client.request('test', 'undo');
+    if ((await doc.outline.get()).items[1].title !== 'Draft section') throw new Error('Outline undo failed');
+    await session.client.request('test', 'redo');
+    await doc.outline.move([child.ref], null, { after: root.ref });
     await session.client.flush();
   }, [...fixture({ content: '1 0 0 rg 0 0 100 100 re f\n' })]);
   await saved();
@@ -53,7 +60,8 @@ try {
     return (await doc.page(stamp.page).annotations.downloadResource(stamp.ref, 'appearance')).byteLength;
   }); assert.ok(appearance > 0);
   assert.equal(await page.evaluate(async () => (await doc.forms.list()).fields[0].value), 'draft field value');
-  console.log('PASS native bundle recovery preserves edits, deletions, stamps and forms');
+  assert.deepEqual(await page.evaluate(async () => (await doc.outline.get()).items.map(item => [item.title, item.parent])), [['Draft chapter', null], ['Renamed section', null]]);
+  console.log('PASS native recovery preserves edits, deletions, stamps, forms and outline edits with undo/redo');
 
   await page.evaluate(() => { window.pendingMerge = session.client.save('test', {
     writeShared: plan => new Promise(resolve => { window.plan = plan; window.ack = () => resolve({ status: 'saved', version: plan.outputVersion }); }) }); });
@@ -62,12 +70,15 @@ try {
   await page.evaluate(async () => {
     const shape = (await doc.annotations.list()).annotations.find(a => a.nm === 'new-shape');
     await session.annotations.update(shape.ref, { contents: 'edited during merge' });
+    const section = (await doc.outline.get()).items[1];
+    await doc.outline.update(section.ref, { title: 'Outline edited during merge' });
     await session.client.flush(); ack(); await pendingMerge;
   });
   await saved(); await close(); await open();
   restored = await edits();
   assert.equal(restored.filter(a => a.nm === 'new-shape').length, 1);
   assert.ok(restored.some(a => a.contents === 'edited during merge'));
+  assert.equal(await page.evaluate(async () => (await doc.outline.get()).items[1].title), 'Outline edited during merge');
   console.log('PASS concurrent merge edits rebase and restore without duplicate annotations');
   pdf = Buffer.from(await page.evaluate(async () => {
     let output; await session.client.save('test', { writeShared: async plan => {

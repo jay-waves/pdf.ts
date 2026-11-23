@@ -10,10 +10,7 @@ import type { DocumentMetadata } from '@embedpdf/engine-core';
 import { Dialog, PanelContent, Select } from '../components';
 import { getDocument } from '../document/viewer-document';
 import { getErrorMessage } from '../shared/utils';
-import {
-  sampleRasterPixels,
-  viewerDiagnosticsStore,
-} from '../renderer/viewer-diagnostics';
+import { viewerDiagnosticsStore } from '../renderer/viewer-diagnostics';
 import {
   getEffectiveRenderDpr,
   getSystemDpr,
@@ -43,14 +40,6 @@ const DPR_OPTIONS: Array<{ value: RenderDprMode; label: string }> = [
   { value: '1.75', label: 'Quality (1.75x)' },
   { value: 'system', label: 'System (native)' },
 ];
-
-function formatPixels(value: number) {
-  return value ? `${(value / 1_000_000).toFixed(2)} MP` : '—';
-}
-
-function formatBytes(value: number) {
-  return value ? `${(value / 1024 / 1024).toFixed(1)} MB` : '—';
-}
 
 function formatDpr(value: number) {
   return `${Number(value.toFixed(2))}x`;
@@ -102,12 +91,10 @@ export function DeveloperDialog({
   const startupSnapshot = useStore(startupLogStore);
   const dprMode = renderSettings.dprMode;
   const dpr = getEffectiveRenderDpr(dprMode, renderSettings.systemDpr);
-  const totalPixels = snapshot.rasterPixels;
   useEffect(() => {
     if (!open) return;
     let active = true;
     const sample = () => {
-      sampleRasterPixels();
       void (getSharedDocumentClient(engine)?.getFontDiagnostics() ?? Promise.resolve([])).then((diagnostics) => {
         if (active) setFontDiagnostics(diagnostics);
       });
@@ -170,9 +157,6 @@ export function DeveloperDialog({
     `Font source: ${PDFIUM_FONT_FALLBACK_INFO.source}.`,
     `Font cache: ${PDFIUM_FONT_FALLBACK_INFO.cache}.`,
     `PDFium fallback requests:\n${fontRequestDetails}`,
-    `${snapshot.rasterImages} raster images are currently attached to mounted PDF pages.`,
-    `Estimated RGBA raster memory is ${formatBytes(totalPixels * 4)}.`,
-    'Raster memory is an estimate and excludes PDFium WASM and GPU copies.',
     formatStartupDiagnostics(startupSnapshot),
     snapshot.errors.length
       ? `Recent errors (latest ${snapshot.errors.length}):\n${snapshot.errors.join('\n\n')}`
@@ -207,9 +191,6 @@ export function DeveloperDialog({
           <h2 id="developer-statistics" className={styles.sectionTitle}>PDF rendering</h2>
           <dl className={styles.stats}>
             <div><dt>Effective DPR</dt><dd><span>{formatDpr(dpr)}</span></dd></div>
-            <div><dt>Raster pixels</dt><dd><span>{formatPixels(totalPixels)}</span></dd></div>
-            <div><dt>Raster images</dt><dd><span>{snapshot.rasterImages}</span></dd></div>
-            <div><dt>Raster memory</dt><dd><span>{formatBytes(totalPixels * 4)}</span></dd></div>
           </dl>
           <div className={styles.control}>
             <span>Device Pixel Ratio (DPR)</span>
@@ -257,7 +238,7 @@ export function DeveloperDialog({
           </dl>
         </SettingsCard>
 
-        {open && Boolean(platform.ai) && <LlmSettings enabled={llmEnabled} onEnabledChange={toggleLlm} />}
+        {open && <LlmSettings enabled={llmEnabled} onEnabledChange={toggleLlm} />}
         {open && <TranslatorSettings llmEnabled={llmEnabled} />}
       </PanelContent>
     </Dialog>

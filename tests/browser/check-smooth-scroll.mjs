@@ -4,7 +4,7 @@ import { fixture } from '../support/pdf-editing-fixture.mjs';
 
 await withViewer(async (page, errors) => {
   await dropPdf(page, fixture({ secondPage: true }), 'scroll.pdf');
-  await page.waitForFunction(() => [...document.querySelectorAll('.pdf-render img, .pdf-render canvas[data-plane=base]')].some(image => (image.tagName === 'CANVAS' ? image.dataset.painted === 'true' : image.complete && image.naturalWidth)));
+  await page.locator('canvas[data-plane="base"][data-painted="true"]').first().waitFor();
   assert.deepEqual(await page.locator('.viewer').evaluate(element => {
     const style = getComputedStyle(element);
     return [style.overflowX, style.overflowY, element.scrollTop, element.scrollLeft];

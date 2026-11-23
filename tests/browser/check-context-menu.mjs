@@ -13,7 +13,7 @@ try {
   await page.goto(process.env.PDF_TEST_URL ?? 'http://127.0.0.1:5173');
   const bytes = fixture({ content: 'BT /Helv 20 Tf 60 700 Td (Select this PDF text for highlighting.) Tj 0 -35 Td (Comment directly on this second line.) Tj ET' });
   await dropPdf(page, bytes, 'context-menu.pdf');
-  await page.waitForFunction(() => [...document.querySelectorAll('.pdf-render img, .pdf-render canvas[data-plane=base]')].some(image => (image.tagName === 'CANVAS' ? image.dataset.painted === 'true' : image.complete && image.naturalWidth)));
+  await page.locator('canvas[data-plane="base"][data-painted="true"]').first().waitFor();
   await page.mouse.move(640, 30);
   await page.getByRole('button', { name: 'Pin toolbar', exact: true }).click();
   const surface = page.locator('.pdf-page').first();

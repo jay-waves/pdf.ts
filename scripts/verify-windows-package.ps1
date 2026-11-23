@@ -39,8 +39,8 @@ if ([BitConverter]::ToUInt32($bytes, $pe) -ne 0x4550 -or
 
 # /D and _?= must be the final, unquoted arguments, even for paths with spaces.
 Invoke-PackageProcess $installer "/S /D=$installDir"
-if ((Test-Path $startupShortcut) -or (Test-Path (Join-Path $installDir 'pdf.ts-startup.cmd'))) {
-    throw 'Startup must be opt-in and must not install a CMD script.'
+if (Test-Path $startupShortcut) {
+    throw 'Startup must be opt-in.'
 }
 if ((Get-FileHash $installed).Hash -ne (Get-FileHash $source).Hash) {
     throw 'Installed launcher differs from the packaged executable.'

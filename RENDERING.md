@@ -54,9 +54,14 @@ flowchart TB
 
 The diagram follows a request for new pixels. Cached rasters stay in the tab;
 edits invalidate affected rendering. Request and presentation belong to the
-same tab, while the SharedWorker owns PDFium and shared document state. Without
-SharedWorker or Web Locks, a dedicated worker is used. Each worker has one native
-operation lane; tabs retain separate raster caches.
+same tab, while the SharedWorker owns PDFium and shared document state. The
+viewer requires SharedWorker and Web Locks. Each tab holds a session lock so the
+worker can release its documents if the tab disconnects. The worker has one
+native operation lane, and tabs retain separate raster caches.
+
+Each tab keeps one record per native document and indexes it by its local
+handle IDs. Document updates go to that record's handles. Each handle retains
+its own scope, and the last local handle releases the tab's Worker reference.
 
 Saving is a separate path: the host prepares a complete PDF write plan, the
 platform writer writes the file, and its result confirms the saved revision.
@@ -78,7 +83,7 @@ See [Copies, ownership, and memory](#copies-ownership-and-memory) for accounting
 
 ### Q: Why scan an entire document before showing its first page?
 
-A: Opening a file without a recoverable draft skips the annotation/form scan
+A: Opening a file without a recoverable draft skips the annotation/form/outline scan
 for a draft baseline. The worker captures the original-state snapshot inside
 its native lane before the first operation outside an explicit read allowlist.
 Draft recovery still captures the baseline before applying recovered edits.
@@ -86,7 +91,9 @@ Draft recovery still captures the baseline before applying recovered edits.
 ### Q: Why does a document jump away from its restored reading position?
 
 A: Restore reading history after the SDK's document-open action queue settles,
-so the PDF's initial destination cannot overwrite the saved position.
+so the PDF's initial destination cannot overwrite the saved position. IndexedDB
+stores each document's progress under its own key. The application uses the
+Stage viewpoint for replacement and precise restore.
 
 ### Q: How do offscreen pages avoid consuming rendering resources?
 
@@ -261,7 +268,7 @@ Development and test commands remain in [AGENTS.md](AGENTS.md).
 | --- | --- | --- |
 | PDFium bitmap → raw result | Native pixel allocation plus a copy into an owned JS buffer | Native render task frees its bitmap and scratch allocations after readback |
 | Worker → tab | Transfer the owned RGBA buffer; no structured-clone pixel copy | Sender buffer detaches; tab retains the result |
-| Raw buffer → ImageData | Packed RGBA uses a typed-array view; padded stride requires a packed copy | Temporary views/copies become collectible after painting |
+| Raw buffer → ImageData | The Canvas painter and worker image encoder use a typed-array view for packed RGBA and copy padded rows | Temporary views/copies become collectible after painting |
 | ImageData → Canvas | `putImageData` copies pixels into the backing store | Canvas component zeros its dimensions on unmount; browser controls physical reclamation |
 | Raster cache and active tiles | References can share one buffer; do not count them twice | RasterStore evicts reusable entries; active tiles retain pixels until replacement coverage is presented or their view closes |
 | View demands and paint callbacks | JS handles, subscriptions, animation frames | Effect cleanup destroys/releases demands and cancels pending presentation callbacks |
@@ -285,7 +292,7 @@ costs `4 × width × height` bytes; padded data costs `stride × height`.
 | Worker | 64 MiB parsed-page budget (128 MiB under repeated eviction/reload pressure) and 32 MiB decoded-image budget, plus documents, fonts, render scratch, and allocator overhead; these are neither reserved sizes nor a WASM-heap cap |
 | Each tab | 32 MiB reusable raster-cache budget, plus active rasters outside that budget and separate Canvas stores; count overlapping cache/active references once |
 | Zoom, rotation, or replacement | Old and new coverage can coexist, temporarily increasing both raster and Canvas memory; staging a replacement also keeps the old document alive |
-| DPR and multiple tabs | Pixel memory grows roughly with DPR squared for the same logical area; each tab adds its own rendering memory, while dedicated-worker fallback also duplicates native runtimes |
+| DPR and multiple tabs | Pixel memory grows roughly with DPR squared for the same logical area and each tab adds its own rendering memory |
 
 For scale, a **768 × 768 output raster** is 2.25 MiB, or about 4.5 MiB with
 one Canvas copy. Twelve such tiles are about 54 MiB; retaining a full old and new
@@ -300,9 +307,6 @@ Repeated equivalent pan/zoom/open/close cycles should plateau after cache warmup
 growing retained buffers, closed views, listeners, or callbacks indicate a possible
 leak. Check again after last-document close and the 10-second idle grace period.
 WASM high-water marks and delayed browser reclamation alone do not prove a leak.
-
-The current `sampleRasterPixels` diagnostic counts image elements, not Canvas
-backing stores; its display cannot establish current renderer memory usage.
 
 ## Measurement limits
 

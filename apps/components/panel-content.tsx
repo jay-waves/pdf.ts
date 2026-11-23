@@ -6,7 +6,7 @@ export function PanelContent({ overflow = 'auto', padding = 'default', className
 }) {
   return (
     <div
-      className={`h-full ${padding === 'compact' ? 'p-2.5' : 'p-3.5 max-[640px]:p-3'} ${overflow === 'hidden' ? 'overflow-hidden' : 'overflow-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden'} ${className}`.trim()}
+      className={`h-full ${padding === 'compact' ? 'p-2.5' : 'p-3.5 max-[640px]:p-3'} ${overflow === 'hidden' ? 'overflow-hidden' : 'overflow-auto [scrollbar-width:none]'} ${className}`.trim()}
       {...props}
     />
   );

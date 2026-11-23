@@ -1,22 +1,24 @@
-import { annotationKey, fieldValueOf, type Annotation, type AnnotationBundle, type FormField, type FormFieldValue, type LocalDocumentHandle } from '@embedpdf/engine-core/runtime';
+import { buildOutlineDraft, restoreOutlineDraft, validateOutlineDraft, type OutlineDraft } from './outline-draft';
+import { annotationKey, fieldValueOf, type Annotation, type AnnotationBundle, type FormField, type FormFieldValue, type DocumentOutline, type LocalDocumentHandle } from '@embedpdf/engine-core/runtime';
 
 export type DraftStatus = 'clean' | 'pending' | 'saving' | 'saved' | 'error' | 'conflict' | 'unavailable';
 export interface DraftState { draftStatus: DraftStatus; draftRevision: number; draftError?: string }
 export interface AnnotationTarget { id: string; pageIndex: number; index: number }
-export interface DraftBaseline { annotations: Annotation[]; fields: FormField[]; pages: string[] }
+export interface DraftBaseline { annotations: Annotation[]; fields: FormField[]; pages: string[]; outline: DocumentOutline }
 export interface DocumentDraft {
   format: 'pdf.ts/swp'; version: 1; engine: 3;
   baseVersion: string; revision: number; updatedAt: string;
   targets: AnnotationTarget[]; removed: AnnotationTarget[];
   bundle: AnnotationBundle | null;
   formValues: Record<string, FormFieldValue>;
+  outline?: OutlineDraft;
   mergeOutputVersion?: string;
 }
 const pageKey = (page: unknown) => JSON.stringify(page);
 export async function captureBaseline(doc: LocalDocumentHandle): Promise<DraftBaseline> {
-  const [annotations, forms, pages] = await Promise.all([doc.annotations.list(), doc.forms.list(), doc.pages.list()]);
+  const [annotations, forms, pages, outline] = await Promise.all([doc.annotations.list(), doc.forms.list(), doc.pages.list(), doc.outline.get()]);
   return { annotations: annotations.annotations.filter(a => a.subtype !== 'widget'), fields: forms.fields,
-    pages: pages.pages.map(p => pageKey(p.ref)) };
+    outline, pages: pages.pages.map(p => pageKey(p.ref)) };
 }
 export function annotationTargets(baseline: DraftBaseline) {
   const counts = new Map<number, number>();
@@ -36,8 +38,10 @@ export async function buildDraft(doc: LocalDocumentHandle, baseVersion: string, 
   // The native bundle closes references and reply threads, and deduplicates stamp resources.
   const bundle = changed.length ? await doc.annotations.export({ refs: changed.map(a => a.ref), include: 'threads' }) : null;
   const oldFields = new Map(baseline.fields.filter(f => fieldValueOf(f) !== null).map(f => [f.name, fieldValueOf(f)!]));
+  const outline = buildOutlineDraft(baseline.outline, current.outline, current.pages);
   return { format: 'pdf.ts/swp', version: 1, engine: 3, baseVersion, revision, updatedAt: new Date().toISOString(),
     targets: [...targets.values()], bundle,
+    ...(outline ? { outline } : {}),
     removed: baseline.annotations.filter(a => !present.has(annotationKey(a.ref))).map(a => targets.get(annotationKey(a.ref))!),
     formValues: Object.fromEntries(current.fields.filter(f => JSON.stringify(fieldValueOf(f)) !== JSON.stringify(oldFields.get(f.name))).filter(f => fieldValueOf(f) !== null).map(f => [f.name, fieldValueOf(f)!])) };
 }
@@ -71,6 +75,7 @@ export async function restoreDraft(doc: LocalDocumentHandle, draft: DocumentDraf
     if (!field) throw new Error(`Draft form field no longer exists: ${name}`);
     await doc.forms.setValue(field.ref, value);
   }
+  if (draft.outline) await restoreOutlineDraft(doc, draft.outline, baseline.outline);
 }
 export function encodeDraft(draft: DocumentDraft): string {
   return JSON.stringify(draft, (_key, value) => {
@@ -94,5 +99,6 @@ export function decodeDraft(text: string): DocumentDraft {
   }
   const validTarget = (target: AnnotationTarget) => target && typeof target.id === 'string' && Number.isSafeInteger(target.pageIndex) && target.pageIndex >= 0 && Number.isSafeInteger(target.index) && target.index >= 0;
   if (!value.targets.every(validTarget) || !value.removed.every(validTarget)) throw new Error('Invalid draft annotation target.');
+  if (value.outline !== undefined) validateOutlineDraft(value.outline);
   return value as DocumentDraft;
 }

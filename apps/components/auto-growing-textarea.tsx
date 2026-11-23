@@ -1,4 +1,4 @@
-import { forwardRef, useImperativeHandle, useLayoutEffect, useRef, type ComponentPropsWithoutRef } from 'react';
+import { useImperativeHandle, useLayoutEffect, useRef, type ComponentPropsWithRef } from 'react';
 
 type SizingOptions = {
   minHeight?: number;
@@ -29,15 +29,15 @@ export function sizeTextareaPopover(input: HTMLTextAreaElement, {
   if (reset) input.style.removeProperty('height');
 }
 
-type Props = ComponentPropsWithoutRef<'textarea'> & {
+type Props = ComponentPropsWithRef<'textarea'> & {
   autoGrow?: boolean;
   maxAutoHeight?: number;
   viewportFraction?: number;
 };
 
-export const AutoGrowingTextarea = forwardRef<HTMLTextAreaElement, Props>(function AutoGrowingTextarea({
-  autoGrow = true, maxAutoHeight = 420, viewportFraction = 0.6, value, ...props
-}, ref) {
+export function AutoGrowingTextarea({
+  autoGrow = true, maxAutoHeight = 420, viewportFraction = 0.6, value, ref, ...props
+}: Props) {
   const input = useRef<HTMLTextAreaElement>(null);
   useImperativeHandle(ref, () => input.current!, []);
 
@@ -61,4 +61,4 @@ export const AutoGrowingTextarea = forwardRef<HTMLTextAreaElement, Props>(functi
   }, [autoGrow, maxAutoHeight, viewportFraction]);
 
   return <textarea {...props} ref={input} value={value} />;
-});
+}

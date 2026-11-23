@@ -1,5 +1,4 @@
-import { ScrollStrategy } from '../viewer/viewer-stage';
-import { SpreadMode } from '../viewer/viewer-stage';
+import { ScrollStrategy, SpreadMode } from '../viewer/viewer-stage';
 import { platform } from '#platform';
 import type { ViewerStage } from '../viewer/viewer-stage';
 import type { ReadingProgress } from '../platform/types';
@@ -51,7 +50,7 @@ export function installReadingHistory(
       pageNumber: viewpoint ? viewpoint.anchor.pageIndex + 1 : pageNumber,
       ...(viewpoint ? { viewpoint } : {}),
       scrollStrategy: strategy,
-      spreadMode: isSpreadMode(spreadMode) ? spreadMode : undefined,
+      spreadMode,
     };
   };
 
@@ -160,7 +159,7 @@ export function installReadingHistory(
         } else stage.goToPage(saved.pageNumber);
       }
       historyReady = true;
-      // Also lazily migrate a legacy record to its per-document key.
+      if (saved) lastWritten = JSON.stringify(saved);
       if (viewChangedWhileReading || saved) scheduleHistoryWrite();
     })()
       .catch((error) => {

@@ -4,7 +4,7 @@ import {
   createBrowserWriter,
   pickPdfFileHandle,
   readStoredFileHandle,
-  verifyFilePermission,
+  requestWritePermission,
 } from './browser-file-handle';
 import type { PdfFileHandle, ViewerPlatform } from './types';
 
@@ -28,13 +28,13 @@ class ChromePdfFileHandle implements PdfFileHandle {
   private async resolveHandle() {
     if (
       this.nativeHandle &&
-      await verifyFilePermission(this.nativeHandle, 'readwrite', true)
+      await requestWritePermission(this.nativeHandle)
     ) {
       return this.nativeHandle;
     }
 
     const storedHandle = await readStoredFileHandle(this.sourceUrl);
-    if (storedHandle && await verifyFilePermission(storedHandle, 'readwrite', true)) {
+    if (storedHandle && await requestWritePermission(storedHandle)) {
       this.nativeHandle = storedHandle;
       return storedHandle;
     }
@@ -43,7 +43,7 @@ class ChromePdfFileHandle implements PdfFileHandle {
     if (pickedHandle.name !== this.name) {
       throw new DOMException(`Please select the original PDF (${this.name}).`, 'InvalidStateError');
     }
-    if (!(await verifyFilePermission(pickedHandle, 'readwrite', true))) return null;
+    if (!(await requestWritePermission(pickedHandle))) return null;
 
     this.nativeHandle = pickedHandle;
     return pickedHandle;
@@ -68,18 +68,16 @@ function getDocumentUrl() {
 
 export const platform: ViewerPlatform = {
   ...browserCapabilities,
-  async loadViewerResources(bundledWasmUrl) {
-    const documentUrl = getDocumentUrl();
-    const documentName = documentUrl ? getFileNameFromUrl(documentUrl) ?? 'document.pdf' : undefined;
-    activeDocumentUrl = documentUrl;
+  async loadInitialDocument() {
+    const url = getDocumentUrl();
+    activeDocumentUrl = url;
+    if (!url) return;
+    const name = getFileNameFromUrl(url) ?? 'document.pdf';
     return {
-      wasm: { url: bundledWasmUrl },
-      document: documentUrl ? {
-        resource: { url: documentUrl, sharedIdentity: documentUrl },
-        key: documentUrl,
-        name: documentName,
-        fileHandle: new ChromePdfFileHandle(documentUrl, documentName ?? 'document.pdf'),
-      } : undefined,
+      resource: { url, sharedIdentity: url },
+      key: url,
+      name,
+      fileHandle: new ChromePdfFileHandle(url, name),
     };
   },
   openExternal(url) {
