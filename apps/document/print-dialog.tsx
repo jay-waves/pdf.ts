@@ -132,7 +132,7 @@ export function PrintDialog({ registry, documentId, open, currentPageNumber, tot
           <label className={styles.field}>
             <span>Page range</span>
             <input
-              className={styles.input}
+              className={`ui-form-control ${styles.input}`}
               value={pageRange}
               placeholder="1,3,5-7"
               autoFocus

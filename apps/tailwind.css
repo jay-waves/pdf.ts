@@ -97,7 +97,7 @@
   --pdf-toolbar-background: #f1f1f1;
   --pdf-foreground-primary: #292929;
   --pdf-foreground-secondary: #595959;
-  --pdf-foreground-muted: #737373;
+  --pdf-foreground-muted: #6b6b6b;
   --pdf-border-default: #dedede;
   --pdf-border-subtle: #ebebeb;
   --pdf-accent-primary: #454545;
@@ -162,7 +162,7 @@
   --pdf-border-subtle: #434c5e;
   --pdf-accent-primary: #88c0d0;
   --pdf-text-selection-color: rgb(136 192 208 / 20%);
-  --pdf-danger-primary: #bf616a;
+  --pdf-danger-primary: #f6a1a7;
   --pdf-scrollbar-thumb: #4c566a;
   --pdf-scrollbar-thumb-hover: #5e81ac;
   --pdf-page-background: #2e3440;
@@ -181,12 +181,12 @@
   --pdf-toolbar-background: #32302f;
   --pdf-foreground-primary: #ebdbb2;
   --pdf-foreground-secondary: #d5c4a1;
-  --pdf-foreground-muted: #a89984;
+  --pdf-foreground-muted: #b2a38d;
   --pdf-border-default: #504945;
   --pdf-border-subtle: #3c3836;
   --pdf-accent-primary: #c7ce94;
   --pdf-text-selection-color: rgb(199 206 148 / 20%);
-  --pdf-danger-primary: #ea6962;
+  --pdf-danger-primary: #fb968a;
   --pdf-scrollbar-thumb: #504945;
   --pdf-scrollbar-thumb-hover: #665c54;
   --pdf-page-background: #2d2c2a;
@@ -205,12 +205,12 @@
   --pdf-toolbar-background: #faf8f3;
   --pdf-foreground-primary: #2d332f;
   --pdf-foreground-secondary: #646b63;
-  --pdf-foreground-muted: #969c92;
+  --pdf-foreground-muted: #626b60;
   --pdf-border-default: #ddd6c9;
   --pdf-border-subtle: #eee9df;
   --pdf-accent-primary: #6d8d86;
   --pdf-text-selection-color: rgb(109 141 134 / 22%);
-  --pdf-danger-primary: #b0524d;
+  --pdf-danger-primary: #9e4541;
   --pdf-scrollbar-thumb: #d1c8b8;
   --pdf-scrollbar-thumb-hover: #a9a091;
   --pdf-page-background: #fbfaf6;
@@ -242,7 +242,7 @@
 
 .ui-popover[data-state='open'] {
   animation: ui-popover-in 180ms cubic-bezier(0.16, 1, 0.3, 1);
-  transform-origin: var(--radix-popover-content-transform-origin, var(--radix-select-content-transform-origin, var(--radix-dropdown-menu-content-transform-origin)));
+  transform-origin: var(--radix-popover-content-transform-origin, var(--radix-select-content-transform-origin, var(--radix-dropdown-menu-content-transform-origin, var(--radix-context-menu-content-transform-origin))));
 }
 
 .ui-tooltip {
@@ -266,13 +266,42 @@
   box-shadow: var(--pdf-flyout-shadow);
 }
 
-.ui-menu-item {
-  @apply flex cursor-default items-center rounded-md text-foreground outline-none;
+/* Keep the edge items concentric with the frame, including its border. */
+.ui-menu {
+  --ui-menu-radius: var(--radius-xl);
+  --ui-menu-padding: --spacing(1);
+  --ui-menu-border-width: 1px;
+  --ui-menu-item-radius: calc(var(--ui-menu-radius) - var(--ui-menu-border-width) - var(--ui-menu-padding));
+  border: var(--ui-menu-border-width) solid var(--pdf-glass-border);
+  border-radius: var(--ui-menu-radius);
 }
-.ui-menu-item[data-highlighted] { @apply bg-selected; }
+.ui-menu-compact {
+  --ui-menu-radius: var(--radius-lg);
+  --ui-menu-padding: --spacing(0.5);
+}
+.ui-menu-inset { padding: var(--ui-menu-padding); }
+.ui-menu-separator { @apply mx-2 my-1 h-px; background-color: var(--pdf-glass-border); }
+.ui-menu-item, .ui-menu-action { border-radius: var(--ui-menu-item-radius); }
+
+.ui-menu-item { @apply flex min-h-8 cursor-default items-center gap-2 text-xs leading-4 outline-none pointer-coarse:min-h-11; }
+.ui-menu-item[data-highlighted]:not([data-disabled]) { @apply bg-selected; }
 .ui-menu-item[data-disabled] { @apply text-muted opacity-70; }
+.ui-menu-item > svg { @apply shrink-0; }
 @media (forced-colors: active) {
-  .ui-menu-item[data-highlighted] { outline: 1px solid Highlight; }
+  .ui-menu-item[data-highlighted] { outline: 1px solid Highlight; outline-offset: -1px; }
+}
+
+.ui-form-control {
+  @apply border border-border-subtle text-foreground outline-none placeholder:text-muted;
+  @apply transition-[background-color,border-color,box-shadow] duration-150 motion-reduce:transition-none;
+  background-color: color-mix(in srgb, var(--pdf-background-input) 65%, var(--pdf-section-background));
+}
+.ui-form-control:focus-visible {
+  border-color: color-mix(in srgb, var(--pdf-accent-primary) 65%, var(--pdf-control-border));
+  box-shadow: var(--pdf-control-ring);
+}
+@media (forced-colors: active) {
+  .ui-form-control:focus-visible { outline: 1px solid Highlight; }
 }
 
 .ui-overlay {

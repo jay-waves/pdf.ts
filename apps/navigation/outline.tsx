@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ComponentProps } from 'react';
+import { useEffect, useRef, useState, type ComponentProps, type CSSProperties } from 'react';
 import { useOutline, useOutlineState } from '@embedpdf/react/outline';
 import { useHistory } from '@embedpdf/react/history';
 import { isEditableTarget } from '../shared/utils';
@@ -100,7 +100,7 @@ export function Outline() {
               <button type="button" className={styles.bookmark} data-outline-bookmark
                 data-current={isCurrent ? 'true' : undefined}
                 aria-expanded={hasChildren ? expanded : undefined}
-                style={{ marginLeft: depth * 18, width: `calc(100% - ${depth * 18}px)` }}
+                style={{ '--outline-indent': `${depth * 18}px` } as CSSProperties}
                 disabled={!canEdit && !hasChildren && !item.target && !item.action}
                 onKeyDown={event => {
                   if (event.key !== 'ContextMenu' && !(event.key === 'F10' && event.shiftKey)) return;
@@ -123,13 +123,13 @@ export function Outline() {
               </button>
             </ContextMenu.Trigger>
             <ContextMenu.Portal>
-              <ContextMenu.Content aria-label="Outline actions" className="ui-flyout z-50 min-w-48 rounded-xl border p-1 text-xs text-foreground" collisionPadding={8}
+              <ContextMenu.Content aria-label="Outline actions" className="ui-flyout ui-menu ui-menu-inset ui-popover z-50 min-w-48 max-h-[var(--radix-context-menu-content-available-height)] overflow-y-auto text-xs text-foreground" collisionPadding={8}
                 onCloseAutoFocus={event => { if (editor) event.preventDefault(); }}>
                 <OutlineMenuItem icon={ArrowUp} disabled={!editable || !previous} onSelect={() => move(item.parent, { before: previous.ref })}>Move up</OutlineMenuItem>
                 <OutlineMenuItem icon={ArrowDown} disabled={!editable || !next} onSelect={() => move(item.parent, { after: next.ref })}>Move down</OutlineMenuItem>
                 <OutlineMenuItem icon={IndentDecrease} disabled={!editable || !parent} onSelect={() => move(parent!.parent, { after: parent!.ref })}>Promote level</OutlineMenuItem>
                 <OutlineMenuItem icon={IndentIncrease} disabled={!editable || !previous} onSelect={() => move(previous.ref, 'end')}>Demote level</OutlineMenuItem>
-                <ContextMenu.Separator className="mx-2 my-1 h-px bg-border-subtle" />
+                <ContextMenu.Separator className="ui-menu-separator" />
                 <OutlineMenuItem icon={Pencil} disabled={!editable} onSelect={() => { setError(''); setEditor({ kind: 'rename', ref: item.ref, title: item.title }); }}>Rename</OutlineMenuItem>
                 <OutlineMenuItem icon={Plus} disabled={!editable} onSelect={() => addAfter(item)}>Add after at same level</OutlineMenuItem>
               </ContextMenu.Content>
@@ -140,12 +140,12 @@ export function Outline() {
     </ol>
     <PopupDialog open={!!editor} onClose={() => { setEditor(null); setError(''); }} preventClose={busy}
       title={editor?.kind === 'rename' ? 'Rename outline item' : 'Add current page to outline'}>
-      <form className="space-y-3 px-3.5 pb-3.5 text-xs" onSubmit={event => { event.preventDefault(); submit(); }}>
-        <label className="grid gap-1.5">Name
-          <input autoFocus className={formStyles.input}
+      <form className={`${formStyles.form} text-xs`} onSubmit={event => { event.preventDefault(); submit(); }}>
+        <label className={formStyles.field}>Name
+          <input autoFocus className={`ui-form-control ${formStyles.input}`}
             value={editor?.title ?? ''} disabled={busy} onChange={event => setEditor(current => current && { ...current, title: event.target.value })} />
         </label>
-        {error ? <p role="alert">{error}</p> : null}
+        {error ? <p role="alert" className={`m-0 ${formStyles.error}`}>{error}</p> : null}
         <DialogActions>
           <Button disabled={busy} onClick={() => { setEditor(null); setError(''); }}>Cancel</Button>
           <Button variant="primary" type="submit" disabled={!editable || !editor?.title.trim()}>{editor?.kind === 'rename' ? 'Save' : 'Add'}</Button>
@@ -156,7 +156,7 @@ export function Outline() {
 }
 
 function OutlineMenuItem({ icon: Icon, children, ...props }: ComponentProps<typeof ContextMenu.Item> & { icon: typeof ArrowUp }) {
-  return <ContextMenu.Item {...props} className="ui-menu-item gap-2 px-2 py-2">
+  return <ContextMenu.Item {...props} className="ui-menu-item px-2">
     <Icon size={14} className="text-muted" aria-hidden="true" />{children}
   </ContextMenu.Item>;
 }

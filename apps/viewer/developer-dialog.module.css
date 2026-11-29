@@ -27,7 +27,6 @@
 .metadataError { @apply m-0 text-[11px] text-danger; }
 .control { @apply grid grid-cols-[minmax(0,1fr)_minmax(160px,240px)] items-center gap-4 pt-1 max-[480px]:grid-cols-1; }
 .select { @apply w-full border-border-subtle bg-control text-foreground shadow-none; }
-.selectContent { @apply bg-surface; }
 .hint { @apply m-0 text-[10.5px] leading-4 text-muted; }
 @media (max-width: 640px) {
   .content { @apply px-3 pb-3; }

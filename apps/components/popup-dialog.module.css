@@ -1,9 +1,8 @@
 @reference '../tailwind.css';
 
-.form { @apply m-0 grid gap-3.5 bg-transparent px-3.25 pt-3 pb-3.25; }
+.form { @apply m-0 grid gap-3.5 bg-transparent px-3.5 pt-1 pb-3.5; }
 .field { @apply grid gap-1.25 text-secondary; }
-.input { @apply h-7.25 w-full rounded-lg border border-border-subtle bg-control px-2 text-foreground outline-none transition-[border-color,box-shadow] duration-150 motion-reduce:transition-none; }
-.input:focus { @apply border-accent shadow-control; }
+.input { @apply h-7.25 w-full rounded-lg px-2; }
 .error { @apply leading-3.75 text-danger; }
 .optionGroup { @apply grid gap-1; }
 .flatActions { @apply pt-2.5; }

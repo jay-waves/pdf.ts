@@ -139,7 +139,7 @@ export function CommentEditor({ registry, documentId, annotationId, pointerX, on
         </div>
       </div>
       <AutoGrowingTextarea
-        className={styles.textarea}
+        className={`ui-form-control ${styles.textarea}`}
         value={draft?.text ?? contents}
         readOnly={busy || !scope.comments.canSetText(annotation.ref)}
         onChange={(event) => {
@@ -156,7 +156,7 @@ export function CommentEditor({ registry, documentId, annotationId, pointerX, on
         aria-label="Comment"
         autoFocus
       />
-      {error ? <p role="alert">{error}</p> : null}
+      {error ? <p role="alert" className="m-0 text-xs text-danger">{error}</p> : null}
       <PopoverResizeHandle />
     </FloatingPopover>
   );

@@ -196,7 +196,6 @@ export function DeveloperDialog({
             <span>Device Pixel Ratio (DPR)</span>
             <Select
               className={styles.select}
-              contentClassName={styles.selectContent}
               value={energySavingEnabled(energy) ? '1.25' : dprMode}
               disabled={energySavingEnabled(energy)}
               options={DPR_OPTIONS}

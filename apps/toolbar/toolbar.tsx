@@ -196,7 +196,7 @@ function ZoomControl({
         </RadixToolbar.Button>
         <DropdownMenu.Portal container={portalContainer ?? undefined}>
           <DropdownMenu.Content
-            className="ui-select ui-flyout ui-popover z-50 min-w-[var(--radix-dropdown-menu-trigger-width)] max-h-[var(--radix-dropdown-menu-content-available-height)] overflow-auto rounded-lg border p-1.5 text-foreground"
+            className="ui-select ui-flyout ui-menu ui-menu-inset ui-popover z-50 min-w-[var(--radix-dropdown-menu-trigger-width)] max-h-[var(--radix-dropdown-menu-content-available-height)] overflow-auto text-foreground"
             align="start"
             sideOffset={7}
             collisionPadding={6}
@@ -212,7 +212,7 @@ function ZoomControl({
             ].map(({ label, value }) => (
               <DropdownMenu.Item
                 key={value}
-                className="ui-menu-item relative h-7 min-w-23 py-0 pr-6 pl-2"
+                className="ui-menu-item min-w-23 px-2"
                 onSelect={() => value === READING_AREA_OPTION.value ? onSelectReadingArea() : onPresetChange(value)}
               >
                 {label}

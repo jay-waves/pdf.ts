@@ -16,7 +16,6 @@ export function Select({
   options,
   label,
   className,
-  contentClassName,
   disabled,
   sideOffset = 5,
   onValueChange,
@@ -26,7 +25,6 @@ export function Select({
   options: SelectOption[];
   label: string;
   className?: string;
-  contentClassName?: string;
   disabled?: boolean;
   sideOffset?: number;
   onValueChange(value: string): void;
@@ -51,7 +49,7 @@ export function Select({
       {inToolbar ? <Toolbar.Button asChild disabled={disabled}>{trigger}</Toolbar.Button> : trigger}
       <RadixSelect.Portal container={portalContainer ?? undefined}>
         <RadixSelect.Content
-          className={`ui-select ui-flyout ui-popover z-50 min-w-[var(--radix-select-trigger-width)] max-h-[var(--radix-select-content-available-height)] overflow-hidden rounded-lg border text-foreground ${contentClassName ?? ''}`.trim()}
+          className="ui-select ui-flyout ui-menu ui-popover z-50 min-w-[var(--radix-select-trigger-width)] max-h-[var(--radix-select-content-available-height)] overflow-hidden text-foreground"
           position="popper"
           sideOffset={sideOffset}
           collisionPadding={6}
@@ -63,10 +61,10 @@ export function Select({
             }
           }}
         >
-          <RadixSelect.Viewport className="p-1.5">
+          <RadixSelect.Viewport className="ui-menu-inset">
             {options.map((option) => (
               <RadixSelect.Item
-                className="ui-menu-item relative h-7 min-w-23 py-0 pr-6 pl-2 data-[state=checked]:text-accent"
+                className="ui-menu-item relative min-w-23 pr-6 pl-2 data-[state=checked]:text-accent"
                 key={option.value}
                 value={option.value}
               >

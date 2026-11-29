@@ -123,7 +123,7 @@ export function SelectionLlm({ registry, request, onClose }: {
     <AutoGrowingTextarea ref={textarea}
       autoGrow={status !== 'preparing'}
       maxAutoHeight={status === 'editing' ? 280 : 420}
-      viewportFraction={status === 'editing' ? 0.45 : 0.6} className={styles.textarea} value={text}
+      viewportFraction={status === 'editing' ? 0.45 : 0.6} className={`ui-form-control ${styles.textarea}`} value={text}
       readOnly={status !== 'editing'} aria-label={status === 'answer' ? 'LLM response' : 'Ask'}
       aria-busy={status === 'loading'}
       placeholder={status === 'loading' ? 'Running LLM…' : history.current.length ? 'Ask a follow-up…' : 'Ask…'}
@@ -134,7 +134,7 @@ export function SelectionLlm({ registry, request, onClose }: {
           void send();
         }
       }} />
-    {error && <p role="alert" className="text-xs text-danger">{error}</p>}
+    {error && <p role="alert" className="m-0 text-xs text-danger">{error}</p>}
   <PopoverResizeHandle />
     </FloatingPopover>;
 }

@@ -3,21 +3,23 @@
 .list { @apply m-0 list-none p-0; }
 
 .bookmark {
+  --bookmark-indent: min(var(--outline-indent, 0px), 40%);
+  margin-inline-start: var(--bookmark-indent);
+  width: calc(100% - var(--bookmark-indent));
   @apply flex min-h-8 items-center gap-2.5 overflow-hidden rounded-md border border-transparent bg-transparent px-2.25 py-1.5;
-  @apply text-left text-[11px] leading-4 text-inherit outline-none transition-[background-color,border-color,color] duration-150 ease-control motion-reduce:transition-none;
+  @apply text-left text-xs leading-4 text-inherit outline-none transition-[background-color,border-color,color] duration-150 ease-control motion-reduce:transition-none;
 }
 
-.bookmark:hover { background-color: color-mix(in srgb, var(--pdf-foreground-primary) 5%, transparent); }
+.bookmark:not(:disabled):hover { @apply bg-hover; }
 .bookmark[data-current='true'] {
-  @apply text-accent;
-  background-color: color-mix(in srgb, var(--pdf-accent-primary) 10%, transparent);
+  @apply bg-selected font-medium text-foreground;
 }
-.bookmark[data-current='true']:hover { background-color: color-mix(in srgb, var(--pdf-accent-primary) 14%, transparent); }
+.bookmark[data-current='true']:not(:disabled):hover { @apply bg-selected; }
 .bookmark:focus-visible { outline: 2px solid var(--pdf-accent-primary); outline-offset: -2px; }
 .bookmark:disabled { @apply cursor-default opacity-48; }
 
 .title { @apply min-w-0 flex-1 truncate; }
 
-.page { @apply min-w-7.75 flex-none text-right text-[10.5px] leading-3.75 text-muted tabular-nums; }
+.page { @apply min-w-7.75 flex-none text-right text-[11px] leading-4 text-muted tabular-nums; }
 .bookmark[data-current='true'] .page { @apply text-secondary; }
-.bookmark:is(:hover, :focus-visible) .page { @apply text-accent; }
+.bookmark:is(:hover, :focus-visible) .page { @apply text-secondary; }

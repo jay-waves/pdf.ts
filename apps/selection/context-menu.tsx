@@ -393,7 +393,7 @@ export function ContextMenu({
     <FloatingPopover
       onClose={() => setMenu(null)}
       anchor={menu}
-      className="ui-flyout ui-popover relative z-[2147483646] flex items-center gap-px rounded-lg border p-0.5 text-foreground"
+      className="ui-flyout ui-menu ui-menu-compact ui-menu-inset ui-popover relative z-[2147483646] flex items-center gap-px text-foreground"
       role="toolbar"
       label={menu.kind === 'selection' ? 'Text selection actions' : 'Annotation actions'}
       align={menu.kind === 'selection' ? 'center' : 'start'}
@@ -401,7 +401,7 @@ export function ContextMenu({
       {items.map((item) => (
         <IconButton
           key={item.label}
-          className="size-6 rounded active:bg-selected active:shadow-none"
+          className="ui-menu-action size-6 active:bg-selected active:shadow-none"
           label={item.label}
           icon={item.icon}
           iconSize={13}

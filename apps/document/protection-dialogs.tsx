@@ -117,7 +117,7 @@ export function ProtectDialog({ registry, documentId, open, onClose }: {
         <label className={styles.field}>
           <span>Password</span>
           <input
-            className={styles.input}
+            className={`ui-form-control ${styles.input}`}
             type="password"
             value={password}
             onChange={(event) => {
@@ -136,7 +136,7 @@ export function ProtectDialog({ registry, documentId, open, onClose }: {
         <label className={styles.field}>
           <span>Confirm password</span>
           <input
-            className={styles.input}
+            className={`ui-form-control ${styles.input}`}
             type="password"
             value={confirmation}
             autoComplete="new-password"
@@ -148,7 +148,7 @@ export function ProtectDialog({ registry, documentId, open, onClose }: {
             <span>Owner password</span>
             <input
               type="password"
-              className={styles.input}
+              className={`ui-form-control ${styles.input}`}
               value={ownerPassword}
               onChange={(event) => setOwnerPassword(event.currentTarget.value)}
               onKeyDown={(event) => {
@@ -225,7 +225,7 @@ export function UnlockDialog({ registry, documentId, incorrect, onCancel }: {
           <span>This PDF is password protected.</span>
           <input
             type="password"
-            className={styles.input}
+            className={`ui-form-control ${styles.input}`}
             value={password}
             onChange={(event) => setPassword(event.currentTarget.value)}
             autoComplete="current-password"

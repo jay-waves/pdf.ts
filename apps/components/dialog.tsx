@@ -8,9 +8,9 @@ type DialogTitleVariant = 'hidden' | 'panel' | 'popup';
 const VARIANT_CLASSES: Record<DialogVariant, string> = {
   flatPanel: 'h-[min(680px,calc(100dvh-48px))] w-[min(680px,calc(100vw-48px))] p-1 max-[640px]:h-[min(680px,calc(100dvh-32px))] max-[640px]:w-[calc(100vw-32px)]',
   panel: 'h-[min(720px,calc(100vh-42px))] w-[min(720px,calc(100vw-42px))] max-[640px]:h-[min(640px,calc(100vh-22px))] max-[640px]:w-[calc(100vw-22px)]',
-  panelCompact: 'w-[min(332px,calc(100vw-42px))]',
-  popup: 'w-[min(360px,calc(100vw-32px))]',
-  popupWide: 'w-[min(520px,calc(100vw-32px))]',
+  panelCompact: 'max-h-[calc(100dvh-24px)] overflow-y-auto overscroll-contain w-[min(332px,calc(100vw-42px))]',
+  popup: 'max-h-[calc(100dvh-24px)] overflow-y-auto overscroll-contain w-[min(360px,calc(100vw-32px))]',
+  popupWide: 'max-h-[calc(100dvh-24px)] overflow-y-auto overscroll-contain w-[min(520px,calc(100vw-32px))]',
 };
 
 const TITLE_VARIANT_CLASSES: Record<DialogTitleVariant, string> = {
