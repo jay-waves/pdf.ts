@@ -52,12 +52,21 @@ UninstallIcon "${ICON_FILE}"
 !insertmacro MUI_PAGE_DIRECTORY
 Page custom StartupPage StartupPageLeave
 !insertmacro MUI_PAGE_INSTFILES
-!define MUI_FINISHPAGE_RUN "$INSTDIR\${APP_EXE}"
+!define MUI_FINISHPAGE_RUN
+!define MUI_FINISHPAGE_RUN_FUNCTION LaunchFromDesktop
 !define MUI_FINISHPAGE_RUN_TEXT "Launch ${APP_NAME}"
 !insertmacro MUI_PAGE_FINISH
 !insertmacro MUI_UNPAGE_CONFIRM
 !insertmacro MUI_UNPAGE_INSTFILES
 !insertmacro MUI_LANGUAGE "English"
+
+Function LaunchFromDesktop
+  ClearErrors
+  ExecWait '"$INSTDIR\${APP_EXE}" launch-from-installer'
+  IfErrors 0 done
+  MessageBox MB_OK|MB_ICONEXCLAMATION "Could not launch ${APP_NAME}. Open a PDF from File Explorer to start it."
+done:
+FunctionEnd
 
 Function un.onInit
   SetRegView 64

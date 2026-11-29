@@ -27,6 +27,11 @@ func run(args []string) error {
 		return openViewer("")
 	}
 	switch args[0] {
+	case "launch-from-installer":
+		if len(args) != 1 {
+			return usageError()
+		}
+		return launchFromInstaller()
 	case "start":
 		if len(args) != 1 {
 			return usageError()

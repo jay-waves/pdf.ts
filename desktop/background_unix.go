@@ -7,6 +7,10 @@ import (
 	"syscall"
 )
 
+func launchFromInstaller() error {
+	return usageError()
+}
+
 func StartBackgroundProcess(executable string, args ...string) error {
 	command := exec.Command(executable, args...)
 	command.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
