@@ -9,10 +9,11 @@ import formStyles from '../components/popup-dialog.module.css';
 import { PopupDialog } from '../components/popup-dialog';
 import { usePageList } from '@embedpdf/react/runtime';
 import { Button, DialogActions, PanelContent, PanelState } from '../components';
+import type { ViewerStage } from '../viewer/viewer-stage';
 import styles from './outline.module.css';
 
 /** The v3 plugin owns loading, hierarchy, expansion, selection and PDF actions. */
-export function Outline() {
+export function Outline({ stage }: { stage: ViewerStage | null }) {
   const outline = useOutline();
   const history = useHistory();
   const { status, rows, current, selected, incomplete, canEdit } = useOutlineState();
@@ -115,7 +116,12 @@ export function Outline() {
                   setError('');
                   if (hasChildren && (!expanded || isCurrent)) { outline.toggle(item.ref); return; }
                   outline.select([item.ref]);
-                  try { outline.activate(item.ref); }
+                  try {
+                    const action = item.action?.root;
+                    const plainDestination = destination && (!item.action
+                      || (action?.type === 'goto' && !action.next.length && !item.action.incomplete));
+                    if (!plainDestination || !stage?.goToOutlineDestination(destination)) outline.activate(item.ref);
+                  }
                   catch (failure) { setError(failure instanceof Error ? failure.message : 'Could not open this outline entry.'); }
                 }}>
                 <span className={styles.title}>{item.title || 'Untitled'}</span>

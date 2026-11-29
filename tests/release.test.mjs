@@ -39,7 +39,6 @@ function fixture(t, version = '1.0.0') {
 printf '%s\\n' "$*" >> "$CALLS"
 if [[ "$FAIL_UPLOAD" == 1 && "$1 $2" == 'release upload' ]]; then exit 1; fi
 if [[ "$FAIL_API" == 1 && "$1" == api ]]; then exit 1; fi
-if [[ "$1 $2" == 'release view' ]]; then echo old-installer.exe; fi
 `, { mode: 0o755 });
   const calls = join(dir, 'calls');
   const output = join(dir, 'output');
@@ -58,7 +57,8 @@ test('publishes four installers and updates only the rolling tag', (t) => {
   assert.equal(f.git('rev-parse', 'v1-latest'), f.first);
   assert.equal(f.git('rev-parse', 'v1.0.0'), f.first);
   const calls = readFileSync(f.calls, 'utf8');
-  assert.ok(calls.indexOf('release upload') < calls.indexOf('release delete-asset'));
+  assert.match(calls, /release upload v1-latest .*\.deb .*\.rpm .*\.exe .*\.dmg --clobber/);
+  assert.doesNotMatch(calls, /release delete/);
   assert.match(calls, /release edit v1-latest --draft=false --latest=true/);
   assert.match(readFileSync(f.output, 'utf8'), /published=true\ndeploy_pages=true/);
   assert.equal(f.run().status, 0, 'same-tag rerun should succeed');
@@ -124,32 +124,13 @@ test('0.10 Pages supersedes 0.9 using numeric version order', (t) => {
   assert.match(readFileSync(f.output, 'utf8'), /deploy_pages=true/);
 });
 
-function seedCleanupTags(f) {
-  const retired = ['v0.9.9-alpha', 'v0.9.9-alpha.1', 'v0.9.9-alpha123', 'v0.9.9-beta', 'v0.9.9-beta.2'];
-  const kept = ['v0.9.8', 'v0.9.9', 'v0.9.8-alpha', 'v0.9.8-beta', 'v0.9.10-alpha', 'v0.10.9-alpha', 'v0.9.9-rc.1'];
-  for (const tag of [...retired, ...kept]) f.git('tag', tag);
-  f.git('push', 'origin', '--tags');
-  return { retired, kept };
-}
-
-test('stable release deletes only its own alpha/beta remote tags, including bare names', (t) => {
+test('publishing retains previously pushed stable and prerelease tags', (t) => {
   const f = fixture(t, '0.9.9');
-  const { retired, kept } = seedCleanupTags(f);
+  const oldTags = ['v0.9.8', 'v0.9.9-alpha', 'v0.9.9-beta.2', 'v0.9.9-rc.1'];
+  for (const tag of oldTags) f.git('tag', tag);
+  f.git('push', 'origin', '--tags');
   const result = f.run();
   assert.equal(result.status, 0, result.stderr);
   const remoteTags = f.git('ls-remote', '--refs', '--tags', 'origin').split('\n').map(line => line.split('\t')[1]);
-  for (const tag of retired) assert.ok(!remoteTags.includes(`refs/tags/${tag}`), tag);
-  for (const tag of [...kept, 'v0.9-latest']) assert.ok(remoteTags.includes(`refs/tags/${tag}`), tag);
-  assert.equal(f.run().status, 0, 'rerun tolerates deleted remote tags still present locally');
+  for (const tag of oldTags) assert.ok(remoteTags.includes(`refs/tags/${tag}`), tag);
 });
-
-for (const extra of [{ GITHUB_REF_NAME: 'v0.9.9-beta.1' }, { FAIL_UPLOAD: '1' }]) {
-  test(`prerelease or failed publishing preserves old prerelease tags: ${JSON.stringify(extra)}`, (t) => {
-    const f = fixture(t, '0.9.9');
-    const { retired } = seedCleanupTags(f);
-    const result = f.run(extra);
-    assert.equal(result.status, extra.FAIL_UPLOAD ? 1 : 0, result.stderr);
-    const remoteTags = f.git('ls-remote', '--refs', '--tags', 'origin').split('\n').map(line => line.split('\t')[1]);
-    for (const tag of retired) assert.ok(remoteTags.includes(`refs/tags/${tag}`), tag);
-  });
-}

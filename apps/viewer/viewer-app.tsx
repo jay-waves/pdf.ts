@@ -271,7 +271,7 @@ export function ViewerApp({
           />
         ) : null}
         {documentPane === 'outline' ? (
-          <Outline />
+          <Outline stage={stage} />
         ) : null}
         {documentPane === 'comments' ? (
           <Comments

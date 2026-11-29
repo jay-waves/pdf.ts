@@ -5,7 +5,7 @@ import { nextDocumentFrame } from './document-paint';
  * selection is a temporary interaction tool: fit its page-space rectangle without
  * creating annotations or dirtying the PDF.
  */
-import type { Kernel } from '@embedpdf/core';
+import type { Kernel, PageDestination } from '@embedpdf/core';
 import { ActionsToken } from '@embedpdf/plugin-actions';
 import type { Rect, Rotation } from '@embedpdf/core-geometry';
 import { StageToken, type StageCapability, type ScrollBehaviorKind } from '@embedpdf/plugin-stage';
@@ -323,6 +323,19 @@ export class ViewerStage {
       unregisterRegionHandler?.();
       unregisterRegionTool?.();
     };
+  }
+
+  goToOutlineDestination(destination: PageDestination) {
+    const stage = this.spread;
+    if (!stage) return false;
+    stage.goToDestination({
+      kind: 'xyz',
+      page: destination.page,
+      x: 'x' in destination ? destination.x : null,
+      y: 'y' in destination ? destination.y : 0,
+      zoom: null,
+    });
+    return true;
   }
 
   goToPage(pageNumber: number, behavior: ScrollBehaviorKind = 'instant') {

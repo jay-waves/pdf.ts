@@ -12,7 +12,7 @@ export function viewerFeaturesFixture({ outline = true } = {}) {
     '<< /Type /Outlines /First 9 0 R /Last 12 0 R /Count 4 >>',
     '<< /Title (Chapter One) /Parent 8 0 R /Dest [3 0 R /Fit] /Next 10 0 R /First 11 0 R /Last 11 0 R /Count 1 >>',
     '<< /Title (Chapter Two) /Parent 8 0 R /A << /S /GoTo /D [5 0 R /XYZ 0 792 1.5] >> /Prev 9 0 R /Next 12 0 R >>',
-    '<< /Title (Nested Section) /Parent 9 0 R /Dest [3 0 R /XYZ 0 720 null] >>',
+    '<< /Title (Nested Section) /Parent 9 0 R /Dest [3 0 R /FitH 720] >>',
     '<< /Title (Reference Website) /Parent 8 0 R /A << /S /URI /URI (https://example.com/reference) >> /Prev 10 0 R >>',
     '<< /Type /Annot /Subtype /Text /Rect [40 500 60 520] /Contents (Editable note) /F 4 /P 3 0 R >>',
     '<< /Type /Annot /Subtype /Text /Rect [100 500 120 520] /Contents (Locked note) /F 644 /P 3 0 R >>',

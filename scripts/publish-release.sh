@@ -1,9 +1,8 @@
 #!/usr/bin/env bash
 # Publish only after all four native installers succeed. Rolling tags use minor
 # series for 0.x and major series for 1.x+; version tags remain unchanged.
-# Only the newest series updates Latest and Pages. Uploads precede old-asset removal;
-# rerun interrupted jobs to finish non-atomic release updates. Do not enable immutable
-# Releases or protect rolling tags against workflow writes.
+# Only the newest series updates Latest and Pages. Existing installer versions
+# and prerelease tags are retained.
 set -Eeuo pipefail
 
 # Called by the tag workflow after every platform has built successfully.
@@ -78,19 +77,8 @@ if [[ -z "$release_id" ]]; then
     --title "PDF.ts $GITHUB_REF_NAME" --notes-file "$notes"
 fi
 
-# Upload the complete new set before removing the previous version's attachments.
+# A rerun can replace this version's attachments.
 gh release upload "$rolling_tag" "${assets[@]}" --clobber
-asset_names=$(gh release view "$rolling_tag" --json assets --jq '.assets[].name')
-while IFS= read -r name; do
-  [[ -n "$name" ]] || continue
-  keep=false
-  for path in "${assets[@]}"; do
-    [[ "$name" != "${path##*/}" ]] || keep=true
-  done
-  if [[ "$keep" == false ]]; then
-    gh release delete-asset "$rolling_tag" "$name" --yes
-  fi
-done <<< "$asset_names"
 
 # Older release series must not replace Latest or the current web version.
 deploy_pages=true
@@ -115,23 +103,6 @@ git push origin "refs/tags/$rolling_tag" --force
 gh release edit "$rolling_tag" --draft=false --latest="$deploy_pages" \
   --title "PDF.ts $GITHUB_REF_NAME" --notes-file "$notes"
 
-# A stable release retires only its own alpha/beta tags.
-# Read the remote directly so reruns do not attempt to delete stale local tags.
-if [[ "$GITHUB_REF_NAME" == "v$version" ]]; then
-  retired_tags=$(git ls-remote --refs --tags origin \
-    "refs/tags/v$version-alpha*" \
-    "refs/tags/v$version-beta*")
-  deletions=()
-  leases=()
-  while read -r oid ref; do
-    [[ -n "$ref" ]] || continue
-    deletions+=(":$ref")
-    leases+=("--force-with-lease=$ref:$oid")
-  done <<< "$retired_tags"
-  if (( ${#deletions[@]} > 0 )); then
-    git push --atomic "${leases[@]}" origin "${deletions[@]}"
-  fi
-fi
 echo 'published=true' >> "$GITHUB_OUTPUT"
 
 echo "deploy_pages=$deploy_pages" >> "$GITHUB_OUTPUT"
