@@ -117,7 +117,6 @@ export function ColorPalette({ open, onClose }: { open: boolean; onClose(): void
       onClose={onClose}
       title="Annotation colors"
       variant="panelCompact"
-      contentClassName={styles.dialog}
     >
       <PanelContent>{body}</PanelContent>
     </Dialog>

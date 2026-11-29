@@ -256,8 +256,8 @@ export function ViewerApp({
       <Dialog
         open={documentPane !== null}
         variant="flatPanel"
-        contentClassName={documentPane === 'thumbnails' || documentPane === 'outline' ? 'ui-nav-panel' : ''}
-        overlayClassName={documentPane === 'thumbnails' || documentPane === 'outline' ? 'ui-nav-overlay' : ''}
+        contentClassName="ui-nav-panel"
+        overlayClassName="ui-nav-overlay"
         onClose={closeOverlay}
         title={documentPane ? DOCUMENT_PANE_TITLES[documentPane] : 'PDF Document'}
       >

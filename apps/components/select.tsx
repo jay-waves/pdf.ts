@@ -51,7 +51,7 @@ export function Select({
       {inToolbar ? <Toolbar.Button asChild disabled={disabled}>{trigger}</Toolbar.Button> : trigger}
       <RadixSelect.Portal container={portalContainer ?? undefined}>
         <RadixSelect.Content
-          className={`ui-select ui-glass ui-popover z-50 min-w-[var(--radix-select-trigger-width)] max-h-[var(--radix-select-content-available-height)] overflow-hidden rounded-lg border text-foreground ${contentClassName ?? ''}`.trim()}
+          className={`ui-select ui-flyout ui-popover z-50 min-w-[var(--radix-select-trigger-width)] max-h-[var(--radix-select-content-available-height)] overflow-hidden rounded-lg border text-foreground ${contentClassName ?? ''}`.trim()}
           position="popper"
           sideOffset={sideOffset}
           collisionPadding={6}
@@ -66,7 +66,7 @@ export function Select({
           <RadixSelect.Viewport className="p-1.5">
             {options.map((option) => (
               <RadixSelect.Item
-                className="relative flex h-6.5 min-w-23 cursor-pointer items-center rounded-md py-0 pr-6 pl-2 outline-none data-[highlighted]:bg-hover data-[state=checked]:text-accent"
+                className="ui-menu-item relative h-7 min-w-23 py-0 pr-6 pl-2 data-[state=checked]:text-accent"
                 key={option.value}
                 value={option.value}
               >

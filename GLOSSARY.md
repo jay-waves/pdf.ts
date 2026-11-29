@@ -59,7 +59,7 @@
 | Chrome | Application controls around the document, such as toolbars, dialogs, and popovers. |
 | `ui-*` | Shared chrome classes, such as `ui-glass`, `ui-dialog`, and `ui-overlay`. |
 | `pdf-*` | Viewer-owned surface classes, such as `pdf-page`, `pdf-render`, and `pdf-scrollbar`. SDK-owned selectors are separate contracts. |
-| Glass / mica | Shared surface materials defined by `ui-glass` and `ui-mica`; theme variables determine their colors, blur, and shadows. |
+| Viewer surfaces | Toolbars use translucent glass, document panels share a softly tinted background, and menus and inline editors use opaque flyouts with a shorter shadow. |
 | Theme token | A shared design value in `apps/tailwind.css`. Runtime `--pdf-*` variables supply values to Tailwind utilities such as `bg-control` and `text-accent`. |
 | `SettingsCard` | Shared settings section and styling; `asChild` applies the same styles to an existing element, such as a form, without adding a wrapper. |
 

@@ -19,7 +19,7 @@
 }
 .item + .item::after { @apply pointer-events-none absolute -top-px right-3 left-3 h-px bg-border-subtle; content: ''; }
 .item:has(.cardTarget:hover) { @apply bg-hover; }
-.item:has(.cardTarget:focus-visible) :is(.type, .body) { @apply text-accent; }
+.item:has(.cardTarget:focus-visible) { @apply border-accent bg-hover; }
 .cardTarget { @apply absolute inset-0 z-0 cursor-pointer rounded-[inherit] border-0 bg-transparent p-0 outline-none; }
 .heading { @apply pointer-events-none relative z-1 grid min-h-7 grid-cols-[28px_minmax(0,1fr)_auto] items-center py-px text-left; }
 .icon { @apply grid size-6 place-items-center text-accent; }
@@ -32,7 +32,7 @@
 .textarea {
   @apply h-28 w-full resize-none overflow-y-auto rounded-lg border-0 bg-control px-3 py-2 text-xs leading-5 text-foreground outline-none placeholder:text-muted;
 }
-.textarea:focus { @apply text-accent; }
+.textarea:focus-visible { @apply shadow-control; }
 .actions { @apply pointer-events-auto flex items-center justify-end gap-1 pl-2 text-secondary; }
 @media (max-width: 640px) {
   .list { @apply p-0; }

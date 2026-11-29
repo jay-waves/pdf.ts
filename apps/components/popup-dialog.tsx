@@ -4,16 +4,7 @@
  */
 import type { ComponentProps } from 'react';
 import { Dialog } from './dialog';
-import styles from './popup-dialog.module.css';
 
-export function PopupDialog({ contentClassName = '', ...props }: ComponentProps<typeof Dialog>) {
-  return (
-    <Dialog
-      {...props}
-      variant="popup"
-      titleVariant="popup"
-      contentClassName={`${styles.flatDialog} ${contentClassName}`.trim()}
-      overlayClassName={styles.flatOverlay}
-    />
-  );
+export function PopupDialog(props: ComponentProps<typeof Dialog>) {
+  return <Dialog {...props} variant="popup" titleVariant="popup" />;
 }

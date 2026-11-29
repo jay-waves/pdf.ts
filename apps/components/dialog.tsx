@@ -48,7 +48,7 @@ export function Dialog({
       <RadixDialog.Portal>
         <RadixDialog.Overlay className={`ui-overlay fixed inset-0 z-20 ${overlayClassName}`} />
         <RadixDialog.Content
-          className={`ui-mica ui-dialog fixed top-1/2 left-1/2 z-21 -translate-x-1/2 -translate-y-1/2 overflow-hidden rounded-xl border ${VARIANT_CLASSES[variant]} ${contentClassName}`.trim()}
+          className={`ui-dialog fixed top-1/2 left-1/2 z-21 -translate-x-1/2 -translate-y-1/2 overflow-hidden rounded-xl border ${VARIANT_CLASSES[variant]} ${contentClassName}`.trim()}
           aria-describedby={undefined}
           onCloseAutoFocus={focusViewer ? (event) => {
             event.preventDefault();

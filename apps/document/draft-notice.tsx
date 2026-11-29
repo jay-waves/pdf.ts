@@ -30,13 +30,13 @@ export function DraftNotice({ draft, dirty, engine, documentId, name }: {
     } catch (error) { setError(String(error)); }
     finally { setBusy(false); }
   };
-  return <aside className="fixed bottom-3 right-4 z-50 max-w-sm rounded-lg border bg-white/95 px-3 py-2 text-xs text-gray-800 shadow dark:bg-gray-900/95 dark:text-gray-100" aria-label="Draft status">
+  return <aside className="ui-flyout fixed bottom-3 right-4 z-50 max-w-sm rounded-xl border px-3 py-2 text-xs text-foreground" aria-label="Draft status">
     <div role="status">{labels[draft.draftStatus]}</div>
     {draft.draftError && <p className="mt-1">{draft.draftError}</p>}
     {draft.draftStatus === 'conflict' && <div className="mt-2 flex gap-3">
       <button className="underline" disabled={busy} onClick={() => void action(false)}>Download .swp</button>
       <button className="underline" disabled={busy} onClick={() => void action(true)}>Discard stored draft</button>
     </div>}
-    {error && <p role="alert">{error}</p>}
+    {error && <p role="alert" className="text-danger">{error}</p>}
   </aside>;
 }

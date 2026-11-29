@@ -31,9 +31,6 @@
   --ease-control: cubic-bezier(0.2, 0.8, 0.2, 1);
   --shadow-control: var(--pdf-control-ring);
   --shadow-float: 0 6px 18px rgb(15 23 42 / 18%);
-  --shadow-popover: 0 10px 26px rgb(15 23 42 / 16%);
-  --shadow-dialog: 0 16px 40px rgb(15 23 42 / 18%);
-  --shadow-popup: 0 12px 32px rgb(0 0 0 / 22%);
   --shadow-glass: var(--pdf-glass-shadow);
 }
 
@@ -71,6 +68,7 @@
   --pdf-inset-background: color-mix(in srgb, var(--pdf-background-surface-alt) 82%, transparent);
   --pdf-panel-background: color-mix(in srgb, var(--pdf-background-surface) 94%, var(--pdf-background-surface-alt));
   --pdf-section-background: color-mix(in srgb, var(--pdf-background-surface) 65%, var(--pdf-background-surface-alt));
+  --pdf-flyout-shadow: 0 1px 3px rgb(15 23 42 / 7%), 0 6px 18px rgb(15 23 42 / 10%);
   --pdf-panel-shadow: 0 2px 6px rgb(0 0 0 / 5%), 0 14px 36px rgb(0 0 0 / 12%);
   --pdf-section-shadow: 0 1px 2px rgb(0 0 0 / 4%);
   --pdf-option-shadow: 0 1px 3px rgb(0 0 0 / 9%);
@@ -82,12 +80,6 @@
     0 1px 1px rgb(15 23 42 / 5%),
     0 8px 24px rgb(15 23 42 / 9%),
     0 20px 48px rgb(15 23 42 / 4%),
-    inset 0 1px 0 var(--pdf-glass-highlight);
-  --pdf-mica-background: color-mix(in srgb, var(--pdf-background-surface) 98%, transparent);
-  --pdf-mica-filter: blur(24px) saturate(105%);
-  --pdf-mica-shadow:
-    0 2px 8px rgb(15 23 42 / 8%),
-    0 24px 72px rgb(15 23 42 / 18%),
     inset 0 1px 0 var(--pdf-glass-highlight);
   --pdf-overlay-background: rgb(15 23 42 / 20%);
   --pdf-tooltip-background: rgb(15 23 42 / 86%);
@@ -119,10 +111,6 @@
     0 1px 1px rgb(0 0 0 / 5%),
     0 8px 24px rgb(0 0 0 / 9%),
     0 20px 48px rgb(0 0 0 / 4%),
-    inset 0 1px 0 var(--pdf-glass-highlight);
-  --pdf-mica-shadow:
-    0 2px 8px rgb(0 0 0 / 8%),
-    0 24px 72px rgb(0 0 0 / 18%),
     inset 0 1px 0 var(--pdf-glass-highlight);
   --pdf-overlay-background: rgb(0 0 0 / 20%);
   --pdf-tooltip-background: rgb(41 41 41 / 92%);
@@ -156,7 +144,6 @@
   --pdf-page-shadow: rgb(0 0 0 / 32%);
   --pdf-glass-background: color-mix(in srgb, var(--pdf-background-surface) 94%, transparent);
   --pdf-glass-border: rgb(255 255 255 / 14%);
-  --pdf-mica-background: color-mix(in srgb, var(--pdf-background-surface) 98%, transparent);
   --pdf-tooltip-background: rgb(27 27 27 / 94%);
   --pdf-annotation-auto-stroke: #c6c6c6;
   --pdf-annotation-auto-text: #e8e8e8;
@@ -235,17 +222,11 @@
   --pdf-annotation-auto-text: #2d332f;
 }
 
-@keyframes ui-select-in {
-  from { opacity: 0; transform: translateY(-2px) scale(0.98); }
-  to { opacity: 1; transform: translateY(0) scale(1); }
-}
-
 @keyframes ui-select-out {
   from { opacity: 1; transform: translateY(0) scale(1); }
   to { opacity: 0; transform: translateY(-1px) scale(0.99); }
 }
 
-.ui-select[data-state='open'] { animation: ui-select-in 120ms ease-out; }
 .ui-select[data-state='closed'] { animation: ui-select-out 90ms ease-in; }
 
 /* Shared translucent chrome. Keeping this outside Tailwind's layers lets the
@@ -271,19 +252,27 @@
   backdrop-filter: blur(14px) saturate(135%);
 }
 
-.ui-mica {
-  border-color: var(--pdf-glass-border);
-  background-color: var(--pdf-mica-background);
+/* Dialogs sit above the document. Menus and editors use a shallower shadow. */
+.ui-dialog, .ui-flyout {
   background-clip: padding-box;
-  box-shadow: var(--pdf-mica-shadow);
-  backdrop-filter: var(--pdf-mica-filter);
+  border-color: var(--pdf-glass-border);
 }
-
-.ui-mica.ui-dialog {
-  border-color: var(--pdf-border-subtle);
+.ui-dialog {
   background-color: var(--pdf-panel-background);
   box-shadow: var(--pdf-panel-shadow);
-  backdrop-filter: none;
+}
+.ui-flyout {
+  background-color: var(--pdf-section-background);
+  box-shadow: var(--pdf-flyout-shadow);
+}
+
+.ui-menu-item {
+  @apply flex cursor-default items-center rounded-md text-foreground outline-none;
+}
+.ui-menu-item[data-highlighted] { @apply bg-selected; }
+.ui-menu-item[data-disabled] { @apply text-muted opacity-70; }
+@media (forced-colors: active) {
+  .ui-menu-item[data-highlighted] { outline: 1px solid Highlight; }
 }
 
 .ui-overlay {
@@ -291,10 +280,10 @@
   backdrop-filter: blur(4px) saturate(110%);
 }
 
-.ui-mica.ui-dialog.ui-nav-panel {
+.ui-nav-panel {
   background-color: var(--pdf-glass-background);
   border-color: var(--pdf-glass-border);
-  box-shadow: 0 12px 36px rgb(0 0 0 / 14%);
+  box-shadow: var(--pdf-panel-shadow);
   backdrop-filter: var(--pdf-glass-filter);
 }
 
@@ -304,13 +293,13 @@
 }
 
 @supports not (backdrop-filter: blur(1px)) {
-  .ui-mica.ui-dialog.ui-nav-panel {
+  .ui-nav-panel {
     background-color: var(--pdf-background-surface);
   }
 }
 
 @media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
-  .ui-mica.ui-dialog.ui-nav-panel {
+  .ui-nav-panel {
     background-color: var(--pdf-background-surface);
     backdrop-filter: none;
   }
@@ -343,8 +332,6 @@
   :root[data-viewer-theme], :root {
     --pdf-glass-background: var(--pdf-background-surface);
     --pdf-glass-filter: none;
-    --pdf-mica-background: var(--pdf-background-surface);
-    --pdf-mica-filter: none;
   }
 }
 
@@ -353,8 +340,6 @@
     --pdf-glass-background: var(--pdf-background-surface);
     --pdf-glass-border: color-mix(in srgb, var(--pdf-foreground-primary) 38%, transparent);
     --pdf-glass-filter: none;
-    --pdf-mica-background: var(--pdf-background-surface);
-    --pdf-mica-filter: none;
   }
 }
 
@@ -367,21 +352,19 @@
 
 /* All dark palettes use the same restrained edge lighting and shadow depth. */
 :root[data-viewer-color-mode='dark'] {
+  --pdf-flyout-shadow: 0 1px 3px rgb(0 0 0 / 16%), 0 6px 18px rgb(0 0 0 / 24%);
   --pdf-panel-shadow: 0 2px 6px rgb(0 0 0 / 16%), 0 14px 36px rgb(0 0 0 / 28%);
   --pdf-section-shadow: 0 1px 2px rgb(0 0 0 / 12%);
   --pdf-option-shadow: 0 1px 3px rgb(0 0 0 / 20%);
   --pdf-glass-highlight: rgb(255 255 255 / 10%);
   --pdf-glass-shadow: 0 2px 6px rgb(0 0 0 / 16%), 0 12px 32px rgb(0 0 0 / 26%), inset 0 1px 0 var(--pdf-glass-highlight);
-  --pdf-mica-shadow: 0 4px 12px rgb(0 0 0 / 18%), 0 24px 64px rgb(0 0 0 / 36%), inset 0 1px 0 var(--pdf-glass-highlight);
   --pdf-overlay-background: rgb(0 0 0 / 30%);
 }
 
 @media (prefers-reduced-transparency: reduce) {
   :root[data-viewer-theme], :root {
     --pdf-glass-background: var(--pdf-background-surface);
-    --pdf-mica-background: var(--pdf-background-surface);
     --pdf-glass-filter: none;
-    --pdf-mica-filter: none;
   }
   .ui-overlay { backdrop-filter: none; }
 }

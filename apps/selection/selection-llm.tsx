@@ -103,7 +103,7 @@ export function SelectionLlm({ registry, request, onClose }: {
 
   return <FloatingPopover anchor={request.anchor} sideOffset={10} onClose={onClose}
     dismissOnFocusOutside={false} stableSide label="Ask LLM" role="dialog"
-    className={`ui-glass ui-popover ${styles.commentPopover}`}>
+    className={`ui-flyout ui-popover ${styles.commentPopover}`}>
     <div className={styles.editorHeading}>
       <MessageSquareMore size={14} className="text-accent" />
       <span className={styles.type}>{status === 'loading' || status === 'answer' ? 'Response' : 'Ask'}</span>
