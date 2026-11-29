@@ -43,32 +43,6 @@ Safari/iOS 26+.
 For the Chrome extension, [build the ZIP](AGENTS.md#tools-and-packaging), extract
 it, and load it unpacked at `chrome://extensions` with Developer mode enabled.
 
-## Saving
-
-**Save to PDF** (`Ctrl+S`) updates the original file on desktop. Browsers write
-directly when file-system access is available and permitted; otherwise they
-download a copy. External file updates preserve your view and require confirmation
-before replacing unsaved edits.
-
-Right-click an outline item to rename it, move it among siblings, promote or
-demote it, or add the current page after it at the same level. Demoting places
-the item under its previous sibling; promoting places it after its parent.
-Subtrees move together; `Ctrl+Z` and `Ctrl+Shift+Z` undo and redo outline edits.
-
-Annotation edits, outline edits, and simple form values are saved as drafts: `original.pdf.swp`
-on desktop, private browser storage on the web. Reopening restores a matching
-draft; conflicts offer download or discard. Drafts are not backups and do not
-modify the PDF. Encrypted PDFs do not create plaintext drafts. Metadata and
-security changes require **Save to PDF**.
-
-Supported same-origin tabs share edits and undo/redo for the same file and
-revision. Navigation and selection stay independent. Copies and files without
-stable identities, including dropped files, remain separate.
-
-The desktop service starts automatically. Use `pdf.ts status` to inspect it,
-`pdf.ts stop` to stop it, or `pdf.ts purge` before uninstalling to remove user data.
-Uninstalling alone preserves user data.
-
 ## Translation and AI
 
 Select text to **Translate** or **Ask**. In **Developer > LLM**, set an

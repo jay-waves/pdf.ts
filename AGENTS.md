@@ -3,6 +3,8 @@
 ## Language and documentation
 
 - Use English.
+- Before any change to `README.md`, show the user the exact proposed edits and wait
+  for explicit approval. Apply only the approved edits.
 - Keep documentation concise and maintain it only in code comments or these root
   files: `README.md` (usage), `GLOSSARY.md` (terms), `RENDERING.md` (rendering design),
   and `AGENTS.md` (instructions and workflows). Do not create a `docs/` directory
