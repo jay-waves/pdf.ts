@@ -1,21 +1,48 @@
 import { sliceText, type DocumentHandle, type TextLayout, type TextRange } from '@embedpdf/engine-core/runtime';
 import type { Rect } from '@embedpdf/core-geometry';
 
-/** Keep disjoint marked ranges disjoint; never copy unmarked characters between them. */
-export function markedTextRanges(layout: Pick<TextLayout, 'charCount' | 'charQuad'>, rects: readonly Rect[]): TextRange[] {
-  const ranges: TextRange[] = [];
+type Layout = Pick<TextLayout, 'charCount' | 'charQuad'>;
+
+function indexCharacters(layout: Layout) {
+  const boxes = [];
+  let maxHeight = 0;
   for (let index = 0; index < layout.charCount; index++) {
     const quad = layout.charQuad(index);
     if (!quad) continue;
-    const points = [quad.upperLeft, quad.upperRight, quad.lowerLeft, quad.lowerRight];
-    const x = Math.min(...points.map(point => point.x)), y = Math.min(...points.map(point => point.y));
-    const right = Math.max(...points.map(point => point.x)), bottom = Math.max(...points.map(point => point.y));
-    if (!rects.some(rect => rect.x < right && rect.x + rect.width > x && rect.y < bottom && rect.y + rect.height > y)) continue;
+    const corners = [quad.upperLeft, quad.upperRight, quad.lowerLeft, quad.lowerRight];
+    const top = Math.min(...corners.map(p => p.y)), bottom = Math.max(...corners.map(p => p.y));
+    maxHeight = Math.max(maxHeight, bottom - top);
+    boxes.push({ index, top, bottom, left: Math.min(...corners.map(p => p.x)), right: Math.max(...corners.map(p => p.x)) });
+  }
+  boxes.sort((a, b) => a.top - b.top);
+  return { boxes, maxHeight };
+}
+
+function rangesIn({ boxes, maxHeight }: ReturnType<typeof indexCharacters>, rects: readonly Rect[]) {
+  const hits = new Set<number>();
+  for (const rect of rects) {
+    let low = 0, high = boxes.length;
+    while (low < high) {
+      const mid = Math.floor((low + high) / 2);
+      if (boxes[mid].top < rect.y - maxHeight) low = mid + 1;
+      else high = mid;
+    }
+    for (let i = low; i < boxes.length && boxes[i].top < rect.y + rect.height; i++) {
+      const box = boxes[i];
+      if (box.bottom > rect.y && box.right > rect.x && box.left < rect.x + rect.width) hits.add(box.index);
+    }
+  }
+  const ranges: TextRange[] = [];
+  for (const index of [...hits].sort((a, b) => a - b)) {
     const previous = ranges.at(-1);
     if (previous && previous.start + previous.count === index) previous.count++;
     else ranges.push({ start: index, count: 1 });
   }
   return ranges;
+}
+
+export function markedTextRanges(layout: Layout, rects: readonly Rect[]) {
+  return rangesIn(indexCharacters(layout), rects);
 }
 
 export async function readMarkupPage(page: ReturnType<DocumentHandle['page']>, signal?: AbortSignal) {
@@ -25,7 +52,8 @@ export async function readMarkupPage(page: ReturnType<DocumentHandle['page']>, s
   if (signal?.aborted) abort();
   try {
     const [snapshot, geometry] = await Promise.all([text, layout]);
-    return (rects: readonly Rect[]) => markedTextRanges(geometry, rects).map(range => sliceText(snapshot, range)).join(' ');
+    const index = indexCharacters(geometry);
+    return (rects: readonly Rect[]) => rangesIn(index, rects).map(range => sliceText(snapshot, range)).join(' ');
   } catch (error) { abort(); throw error; }
   finally { signal?.removeEventListener('abort', abort); }
 }

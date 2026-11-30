@@ -144,11 +144,22 @@ function toCertificateInfo(certificate: Certificate): SignatureCertificateInfo {
   };
 }
 
+const parsedSignatures = new WeakMap<ArrayBuffer, { signedData: SignedData; certificate: ReturnType<typeof findSignerCertificate> }>();
+
+function readSignature(contents: ArrayBuffer) {
+  const cached = parsedSignatures.get(contents);
+  if (cached) return cached;
+  const signedData = parseSignedData(contents);
+  const parsed = { signedData, certificate: findSignerCertificate(signedData) };
+  parsedSignatures.set(contents, parsed);
+  return parsed;
+}
+
 export function getSignatureCertificateInfo(contents: ArrayBuffer): SignatureCertificateInfo | null {
   const cached = certificateInfoCache.get(contents);
   if (cached !== undefined || certificateInfoCache.has(contents)) return cached ?? null;
   try {
-    const certificate = findSignerCertificate(parseSignedData(contents));
+    const certificate = readSignature(contents).certificate;
     const info = certificate ? toCertificateInfo(certificate) : null;
     certificateInfoCache.set(contents, info);
     return info;
@@ -196,11 +207,9 @@ function getMessageDigest(signedData: SignedData) {
 }
 
 async function createVerificationWork(signature: PdfSignatureObject, index: number) {
-  const signedData = parseSignedData(signature.contents);
+  const { signedData, certificate } = readSignature(signature.contents);
   const signerInfo = signedData.signerInfos[0];
-  const certificate = findSignerCertificate(signedData);
   if (!signerInfo || !certificate) throw new Error('The signer certificate is unavailable.');
-  certificateInfoCache.set(signature.contents, toCertificateInfo(certificate));
   const createHasher = HASH_FACTORIES[signerInfo.digestAlgorithm.algorithmId];
   if (!createHasher) {
     throw new Error(`Unsupported digest algorithm: ${signerInfo.digestAlgorithm.algorithmId}`);

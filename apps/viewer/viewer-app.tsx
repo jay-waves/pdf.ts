@@ -352,15 +352,14 @@ export function ViewerApp({
         open={activeDialog === 'theme'}
         onClose={closeOverlay}
       />
-      <DeveloperDialog
+      {activeDialog === 'developer' && <DeveloperDialog
         registry={registry}
         documentId={documentId}
         fileName={resolvedDocumentName}
         pageCount={totalPages}
-        open={activeDialog === 'developer'}
         engine={engine}
         onClose={closeOverlay}
-      />
+      />}
       <BottomNav
         dispatch={dispatchCommand}
         pageNumber={currentPageNumber}

@@ -58,15 +58,26 @@ export function Search({ stage, documentId }: { stage?: ViewerStage | null; docu
   const clearSearch = () => { generation.current++; revealedHit.current = null; setQuery(''); setError(''); search.clear(); inputRef.current?.focus(); };
 
   return <div className={styles.bar} role="search" aria-label="PDF search">
-    <Tooltip content="Previous result"><ControlButton className={styles.button} onClick={() => move(-1)}
+    <Tooltip content="Previous result (Shift+Enter)"><ControlButton className={styles.button} onClick={() => move(-1)}
       disabled={!total} aria-label="Previous result"><ChevronLeft size={16} strokeWidth={2} /></ControlButton></Tooltip>
     <div className={styles.status}>{loading ? 'Searching...' : `${state.activeHitIndex >= 0 ? state.activeHitIndex + 1 : 0} / ${total}`}</div>
-    <Tooltip content="Next result"><ControlButton className={styles.button} onClick={() => move(1)}
+    <Tooltip content="Next result (Enter)"><ControlButton className={styles.button} onClick={() => move(1)}
       disabled={!total} aria-label="Next result"><ChevronRight size={16} strokeWidth={2} /></ControlButton></Tooltip>
     <form className={styles.form} onSubmit={event => { event.preventDefault(); runSearch(); }}>
       <div className={styles.inputWrap}>
         <input ref={inputRef} className={styles.input} value={query} type="search"
           aria-label="Search PDF text" placeholder={canSearch ? 'Search' : 'Search is not ready'}
+          onKeyDown={event => {
+            if (event.key !== 'Enter' || event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229) return;
+            event.preventDefault();
+            const active = state.query;
+            if (active && active.text === query.trim() && Boolean(active.matchCase) === matchCase
+              && Boolean(active.wholeWord) === wholeWord) {
+              if (total) move(event.shiftKey ? -1 : 1);
+              if (total || loading) return;
+            }
+            runSearch();
+          }}
           disabled={!canSearch} onChange={event => setQuery(event.currentTarget.value)} />
         <div className={styles.inputActions}>
           {query || total || loading ? <button type="button" className={styles.clear} aria-label="Clear search" onClick={clearSearch}><X size={13} strokeWidth={2} /></button> : null}

@@ -13,14 +13,14 @@ const engine = LocalEngine.fromTransport({ transport: {
   onMessage: listener => { listeners.add(listener); return () => listeners.delete(listener); },
   terminate: () => runtime.destroy(),
 } });
-// These diagnostic fields are private SDK implementation details, pinned to 3.1.0.
+// These diagnostic fields are private SDK implementation details, pinned to 3.4.0.
 // Read scalar counts only; do not retain sessions or pixel buffers.
 const samples=[];
 async function sample(stage) {
   await new Promise(r => setTimeout(r, 0)); global.gc?.();
   const memory=process.memoryUsage();
-  const row={stage, documents:host.sessions.size, parsedPages:host.residency.size, parsedBytes:host.residency.bytes,
-    decodedImageBytes:runtime.fn.EPDF_GetDecodedImageBytes(), parsedBudget:host.residency.policy.budgetBytes,
+  const row={stage, documents:host.sessions.size, parsedPages:host.parsedPageCache.size, parsedBytes:host.parsedPageCache.bytes,
+    decodedImageBytes:runtime.fn.EPDF_GetDecodedImageBytes(), parsedBudget:host.parsedPageCache.budgetBytes,
     decodedBudget:host.decodedImages.budgetBytes, nodeArrayBuffers:memory.arrayBuffers, nodeExternal:memory.external, nodeHeap:memory.heapUsed};
   samples.push(row); console.log(JSON.stringify(row)); return row;
 }

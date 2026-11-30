@@ -1,5 +1,5 @@
 diff --git a/dist/index.cjs b/dist/index.cjs
-index 65ca437340e1e977b4176cc079db0d4a571c6058..c6814ad83e26145af273726c537886cc5682a548 100644
+index 9555135..7b85306 100644
 --- a/dist/index.cjs
 +++ b/dist/index.cjs
 @@ -498,6 +498,17 @@ var PageResidency = class {
@@ -110,7 +110,7 @@ index 65ca437340e1e977b4176cc079db0d4a571c6058..c6814ad83e26145af273726c537886cc
  	}
  	armTimer() {
  		if (this.policy.idleMs <= 0) return;
-@@ -20955,6 +20975,7 @@ var WorkerHost = class {
+@@ -21725,6 +21745,7 @@ var WorkerHost = class {
  	* thread's fallback fonts. Browser engines drive fonts through the
  	* `fonts.*` wire path instead. Throws if any font fails to load.
  	*/
@@ -118,7 +118,7 @@ index 65ca437340e1e977b4176cc079db0d4a571c6058..c6814ad83e26145af273726c537886cc
  	registerStartupFonts(specs) {
  		this.fonts.registerStartup(specs);
  	}
-@@ -21043,6 +21064,7 @@ var WorkerHost = class {
+@@ -21813,6 +21834,7 @@ var WorkerHost = class {
  		const effect = pageEffectOf(job);
  		this.closePagesChangedBy(job, effect);
  		this.decodedImages.beginJob(effect === "none");
@@ -127,7 +127,7 @@ index 65ca437340e1e977b4176cc079db0d4a571c6058..c6814ad83e26145af273726c537886cc
  		try {
  			msg = requestInFileSpace(job, this.visibleBoxesFor(job));
 diff --git a/dist/index.d.cts b/dist/index.d.cts
-index a6934e0a2f41c856951cda29e5bb3ccc3e6b755d..77aca2be191a2fd6e737724aa8ba7a33aeb80110 100644
+index 106a225..d5b079f 100644
 --- a/dist/index.d.cts
 +++ b/dist/index.d.cts
 @@ -210,7 +210,13 @@ interface PageResidencyPolicy {
@@ -144,7 +144,7 @@ index a6934e0a2f41c856951cda29e5bb3ccc3e6b755d..77aca2be191a2fd6e737724aa8ba7a33
    private readonly runtime;
    private readonly policy;
    /**
-@@ -3213,6 +3219,7 @@ interface WorkerHostOptions {
+@@ -3282,6 +3288,7 @@ interface WorkerHostOptions {
   * worker wire shape from @embedpdf/engine-core.
   */
  declare class WorkerHost {
@@ -153,7 +153,7 @@ index a6934e0a2f41c856951cda29e5bb3ccc3e6b755d..77aca2be191a2fd6e737724aa8ba7a33
    /**
     * Receives a fully-typed `WirePack<WorkerResponse>` (the envelope
 diff --git a/dist/index.d.ts b/dist/index.d.ts
-index 6938b1bcc07f4d9b764e9f9dc245f6003b581e29..d713fc286e287ec3feb86a15088a5bfc8c20be34 100644
+index 4676338..f636b3e 100644
 --- a/dist/index.d.ts
 +++ b/dist/index.d.ts
 @@ -210,7 +210,13 @@ interface PageResidencyPolicy {
@@ -170,7 +170,7 @@ index 6938b1bcc07f4d9b764e9f9dc245f6003b581e29..d713fc286e287ec3feb86a15088a5bfc
    private readonly runtime;
    private readonly policy;
    /**
-@@ -3213,6 +3219,7 @@ interface WorkerHostOptions {
+@@ -3282,6 +3288,7 @@ interface WorkerHostOptions {
   * worker wire shape from @embedpdf/engine-core.
   */
  declare class WorkerHost {
@@ -179,7 +179,7 @@ index 6938b1bcc07f4d9b764e9f9dc245f6003b581e29..d713fc286e287ec3feb86a15088a5bfc
    /**
     * Receives a fully-typed `WirePack<WorkerResponse>` (the envelope
 diff --git a/dist/index.js b/dist/index.js
-index 23155a7f9647d9a9778810cc4a8fe4d1eb22cac6..caa739ad61ac3afed280f4f37f9dc5b1afa8db74 100644
+index bb19051..462f5b6 100644
 --- a/dist/index.js
 +++ b/dist/index.js
 @@ -497,6 +497,17 @@ var PageResidency = class {
@@ -290,7 +290,7 @@ index 23155a7f9647d9a9778810cc4a8fe4d1eb22cac6..caa739ad61ac3afed280f4f37f9dc5b1
  	}
  	armTimer() {
  		if (this.policy.idleMs <= 0) return;
-@@ -20954,6 +20974,7 @@ var WorkerHost = class {
+@@ -21724,6 +21744,7 @@ var WorkerHost = class {
  	* thread's fallback fonts. Browser engines drive fonts through the
  	* `fonts.*` wire path instead. Throws if any font fails to load.
  	*/
@@ -298,7 +298,7 @@ index 23155a7f9647d9a9778810cc4a8fe4d1eb22cac6..caa739ad61ac3afed280f4f37f9dc5b1
  	registerStartupFonts(specs) {
  		this.fonts.registerStartup(specs);
  	}
-@@ -21042,6 +21063,7 @@ var WorkerHost = class {
+@@ -21812,6 +21833,7 @@ var WorkerHost = class {
  		const effect = pageEffectOf(job);
  		this.closePagesChangedBy(job, effect);
  		this.decodedImages.beginJob(effect === "none");

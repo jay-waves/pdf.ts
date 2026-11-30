@@ -63,7 +63,6 @@ export function DeveloperDialog({
   documentId,
   fileName,
   pageCount,
-  open,
   engine,
   onClose,
 }: {
@@ -71,7 +70,6 @@ export function DeveloperDialog({
   documentId?: string | null;
   fileName?: string;
   pageCount: number;
-  open: boolean;
   engine: Engine;
   onClose(): void;
 }) {
@@ -92,7 +90,6 @@ export function DeveloperDialog({
   const dprMode = renderSettings.dprMode;
   const dpr = getEffectiveRenderDpr(dprMode, renderSettings.systemDpr);
   useEffect(() => {
-    if (!open) return;
     let active = true;
     const sample = () => {
       void (getSharedDocumentClient(engine)?.getFontDiagnostics() ?? Promise.resolve([])).then((diagnostics) => {
@@ -105,10 +102,9 @@ export function DeveloperDialog({
       active = false;
       window.clearInterval(timer);
     };
-  }, [open, engine]);
+  }, [engine]);
 
   useEffect(() => {
-    if (!open) return;
     let cancelled = false;
     const document = getDocument(registry, documentId);
     const engine = registry?.engine;
@@ -130,7 +126,7 @@ export function DeveloperDialog({
       if (!cancelled) setMetadataLoading(false);
     });
     return () => { cancelled = true; };
-  }, [documentId, open, registry]);
+  }, [documentId, registry]);
 
   const fontRequestDetails = fontDiagnostics.length
     ? fontDiagnostics.map((font) => {
@@ -164,18 +160,14 @@ export function DeveloperDialog({
   ].join('\n');
 
   useEffect(() => {
-    if (!open) {
-      loggedOpenRef.current = false;
-      return;
-    }
     if (loggedOpenRef.current) return;
     loggedOpenRef.current = true;
     console.info(`[pdf-ts] Developer diagnostics\n${details}`);
-  }, [details, open]);
+  }, [details]);
 
   return (
     <Dialog
-      open={open}
+      open
       onClose={onClose}
       title="Developer"
       titleVariant="hidden"
@@ -237,8 +229,8 @@ export function DeveloperDialog({
           </dl>
         </SettingsCard>
 
-        {open && <LlmSettings enabled={llmEnabled} onEnabledChange={toggleLlm} />}
-        {open && <TranslatorSettings llmEnabled={llmEnabled} />}
+        <LlmSettings enabled={llmEnabled} onEnabledChange={toggleLlm} />
+        <TranslatorSettings llmEnabled={llmEnabled} />
       </PanelContent>
     </Dialog>
   );

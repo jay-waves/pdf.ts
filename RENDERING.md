@@ -230,7 +230,7 @@ evictions, rapid reloads, tier changes, rollbacks and the quiet interval.
 A: Once all documents close and pending saves/drafts finish, allow a 10-second
 grace period before tearing down the native runtime. Reopening cancels teardown;
 opening after teardown initializes a new runtime through the existing tab ports.
-Shutdown cancels both the adaptive-budget timer and EmbedPDF 3.1's residual
+Shutdown cancels both the adaptive-budget timer and EmbedPDF 3.4's residual
 page-residency timer. An open but inactive document does not qualify for teardown.
 
 ### Q: How does forced-color rendering stay responsive and cancellable?
@@ -246,8 +246,8 @@ Revalidate both pinned patches and runtime cleanup when upgrading EmbedPDF:
 
 | Patch | Purpose |
 | --- | --- |
-| `patches/@embedpdf__engine-services@3.1.0.patch` | Exposes parsed-page cache observations and runtime budget updates in ESM/CJS, distinguishing budget evictions from other releases |
-| `patches/@embedpdf__plugin-render@3.1.0.patch` | Adds raw viewer transport while preserving encoded exports; fixes cache byte accounting, eviction after consumer release, late cancelled results and view cleanup |
+| `patches/@embedpdf__engine-services@3.4.0.patch` | Exposes parsed-page cache observations and runtime budget updates in ESM/CJS, distinguishing budget evictions from other releases |
+| `patches/@embedpdf__plugin-render@3.4.0.patch` | Adds raw viewer transport while preserving encoded exports; fixes cache byte accounting, eviction after consumer release, late cancelled results and view cleanup |
 
 | Coverage | Evidence |
 | --- | --- |

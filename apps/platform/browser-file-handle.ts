@@ -1,6 +1,6 @@
 import type { PdfWritePlan, PdfWriteResult } from '../shared/pdf-file';
 import { createSHA256 } from 'hash-wasm';
-import { get, update } from 'idb-keyval';
+import { get, set } from 'idb-keyval';
 import { downloadPdf } from './browser-download';
 import type { PdfFileHandle } from './types';
 
@@ -8,14 +8,13 @@ const FILE_HANDLES_KEY = 'pdf-ts-file-handles-v3';
 type FileHandleStore = Record<string, FileSystemFileHandle>;
 
 export async function readStoredFileHandle(key: string) {
+  const handle = await get<FileSystemFileHandle>([FILE_HANDLES_KEY, key]);
+  if (handle) return handle;
   return (await get<FileHandleStore>(FILE_HANDLES_KEY))?.[key];
 }
 
-async function storeFileHandle(key: string, handle: FileSystemFileHandle) {
-  await update<FileHandleStore>(FILE_HANDLES_KEY, (store) => ({
-    ...(store && typeof store === 'object' ? store : {}),
-    [key]: handle,
-  }));
+function storeFileHandle(key: string, handle: FileSystemFileHandle) {
+  return set([FILE_HANDLES_KEY, key], handle);
 }
 
 export async function requestWritePermission(handle: FileSystemFileHandle) {

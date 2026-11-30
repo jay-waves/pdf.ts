@@ -9,9 +9,11 @@ import {
   existsSync,
   readFileSync,
   readdirSync,
+  renameSync,
   rmSync,
   writeFileSync,
 } from 'node:fs';
+import { pipeline } from 'node:stream/promises';
 import { relative, resolve } from 'node:path';
 import yazl from 'yazl';
 
@@ -43,11 +45,6 @@ for (const size of [16, 32, 48, 128]) {
   );
 }
 
-for (const entry of readdirSync(releaseDir)) {
-  if (/^pdf-ts-chrome-v.+\.zip$/u.test(entry)) {
-    rmSync(resolve(releaseDir, entry), { force: true });
-  }
-}
 const archivePath = resolve(releaseDir, `pdf-ts-chrome-v${packageJson.version}.zip`);
 
 const zip = new yazl.ZipFile();
@@ -60,14 +57,21 @@ function addDirectory(directory) {
     }
   }
 }
-addDirectory(extensionDir);
-
-await new Promise((resolvePromise, reject) => {
-  const output = createWriteStream(archivePath);
-  output.on('close', resolvePromise);
-  output.on('error', reject);
-  zip.outputStream.on('error', reject).pipe(output);
+const temporary = archivePath + '.tmp';
+zip.on('error', error => zip.outputStream.destroy(error));
+try {
+  addDirectory(extensionDir);
+  const writing = pipeline(zip.outputStream, createWriteStream(temporary));
   zip.end();
-});
+  await writing;
+  renameSync(temporary, archivePath);
+} finally {
+  rmSync(temporary, { force: true });
+}
 
+for (const entry of readdirSync(releaseDir)) {
+  if (resolve(releaseDir, entry) !== archivePath && /^pdf-ts-chrome-v.+\.zip$/u.test(entry)) {
+    rmSync(resolve(releaseDir, entry), { force: true });
+  }
+}
 console.log(`Packaged ${archivePath}`);
