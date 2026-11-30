@@ -1,23 +1,19 @@
 import { AutoGrowingTextarea, sizeTextareaPopover } from '../components/auto-growing-textarea';
 import { PopoverResizeHandle } from '../components/popover-resize-handle';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import type { Kernel } from '@embedpdf/core';
-import { SelectionToken } from '@embedpdf/plugin-selection';
 import { Check, Copy, MessageSquareMore, Pencil, Send } from 'lucide-react';
 import { FloatingPopover, IconButton } from '../components';
 import { platform } from '#platform';
 import type { AiMessage } from '../ai/types';
-import { normalizePdfText } from '../shared/utils';
 import type { ViewerTranslationRequest } from '../viewer/viewer-controller';
 import styles from '../annotations/comments.module.css';
 
-export function SelectionLlm({ registry, request, onClose }: {
-  registry?: Kernel;
+export function SelectionLlm({ request, onClose }: {
   request: ViewerTranslationRequest;
   onClose(): void;
 }) {
-  const [text, setText] = useState('');
-  const [status, setStatus] = useState<'preparing' | 'editing' | 'loading' | 'answer'>('preparing');
+  const [text, setText] = useState(() => !request.text ? '' : request.text.slice(0, 4000).split(/\r?\n/).map(line => `> ${line}`).join('\n') + '\n\n');
+  const [status, setStatus] = useState<'editing' | 'loading' | 'answer'>('editing');
   const [error, setError] = useState('');
   const [copied, setCopied] = useState(false);
   useEffect(() => { setCopied(false); }, [text]);
@@ -29,34 +25,9 @@ export function SelectionLlm({ registry, request, onClose }: {
   const history = useRef<AiMessage[]>([]);
   const controller = useRef<AbortController | null>(null);
   const textarea = useRef<HTMLTextAreaElement>(null);
-  const sizeInitialDraft = useRef(false);
+  const sizeInitialDraft = useRef(true);
 
-  useEffect(() => {
-    let cancelled = false;
-    history.current = [];
-    setText('');
-    setError('');
-    setStatus('preparing');
-    const scope = registry?.tryCapability(SelectionToken, request.documentId);
-    void (async () => {
-      try {
-        if (!scope) throw new Error('Could not read the selected text.');
-        const parts = await scope.readText();
-        if (!cancelled) {
-          const selected = normalizePdfText(parts).trim().slice(0, 4000);
-          setText(selected ? `${selected.split(/\r?\n/).map((line) => `> ${line}`).join('\n')}\n\n` : '');
-          sizeInitialDraft.current = true;
-          setStatus('editing');
-        }
-      } catch (error) {
-        if (!cancelled) {
-          setError(error instanceof Error ? error.message : 'Could not read the selected text.');
-          setStatus('editing');
-        }
-      }
-    })();
-    return () => { cancelled = true; controller.current?.abort(); controller.current = null; };
-  }, [registry, request]);
+  useEffect(() => () => controller.current?.abort(), []);
 
   useLayoutEffect(() => {
     const input = textarea.current;
@@ -121,7 +92,6 @@ export function SelectionLlm({ registry, request, onClose }: {
       </div>
     </div>
     <AutoGrowingTextarea ref={textarea}
-      autoGrow={status !== 'preparing'}
       maxAutoHeight={status === 'editing' ? 280 : 420}
       viewportFraction={status === 'editing' ? 0.45 : 0.6} className={`ui-form-control ${styles.textarea}`} value={text}
       readOnly={status !== 'editing'} aria-label={status === 'answer' ? 'LLM response' : 'Ask'}

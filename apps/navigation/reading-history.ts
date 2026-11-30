@@ -128,13 +128,10 @@ export function installReadingHistory(
   };
 
   const unsubscribePageChange = stage.subscribe(scheduleHistoryWrite);
-  let layoutReadyHandled = false;
-  let unsubscribeLayoutReady: (() => void) | null = null;
-  const handleLayoutReady = () => {
-    if (layoutReadyHandled) return;
-    layoutReadyHandled = true;
-    unsubscribeLayoutReady?.();
-    unsubscribeLayoutReady = null;
+  // Stage queues the first readiness notification, so the disposer is assigned before it runs.
+  const unsubscribeLayoutReady = stage.onLayoutReady((_totalPages, initial) => {
+    if (!initial) return;
+    unsubscribeLayoutReady();
     unsubscribePosition = stage.onReadingPositionChange(scheduleHistoryWrite);
     if (!restore) { historyReady = true; return; }
     void (async () => {
@@ -167,12 +164,7 @@ export function installReadingHistory(
         historyReady = true;
         console.warn('[pdf-ts] failed to read reading history', error);
       });
-  };
-  unsubscribeLayoutReady = stage.onLayoutReady(handleLayoutReady);
-  if (layoutReadyHandled) {
-    unsubscribeLayoutReady();
-    unsubscribeLayoutReady = null;
-  }
+  });
 
   const onHidden = () => {
     if (document.visibilityState === 'hidden') flushPendingWrite();
@@ -187,6 +179,6 @@ export function installReadingHistory(
     document.removeEventListener('visibilitychange', onHidden);
     unsubscribePageChange();
     unsubscribePosition();
-    unsubscribeLayoutReady?.();
+    unsubscribeLayoutReady();
   };
 }

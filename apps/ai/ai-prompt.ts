@@ -1,3 +1,5 @@
+export const DEFAULT_AI_PROMPT = 'Translate the following text into {{browserDefault}}. Preserve meaning, tone, names, formatting, and paragraph breaks. Output only the translation.\n\n{{selectedText}}';
+
 export function getBrowserDefaultLanguage() {
   return globalThis.navigator?.languages?.[0] || globalThis.navigator?.language || "en";
 }

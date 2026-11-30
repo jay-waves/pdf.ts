@@ -1,21 +1,21 @@
-import { useCallback, useReducer, useRef, useSyncExternalStore } from 'react';
+import { useCallback, useRef, useState, useSyncExternalStore, type Dispatch, type SetStateAction } from 'react';
 import type { Kernel } from '@embedpdf/core';
 import { HistoryToken } from '@embedpdf/plugin-history';
-import { ScrollStrategy } from './viewer-stage';
-import type { ZoomLevel } from './viewer-stage';
-import { getAnnotationScope } from '../annotations/annotations';
-import { EMPTY_STAGE_SNAPSHOT, type ViewerStage } from './viewer-stage';
+import { InteractionToken } from '@embedpdf/plugin-interaction';
+import { EMPTY_STAGE_SNAPSHOT, type ScrollStrategy, type ViewerStage, type ZoomLevel } from './viewer-stage';
+import { getAnnotationCapability } from '../annotations/annotations';
+import { toggleViewerColorMode } from '../theme/theme';
 
 const subscribeEmptyView = () => () => {};
 const getEmptyView = () => EMPTY_STAGE_SNAPSHOT;
-import { toggleViewerColorMode } from '../theme/theme';
+const getNoPan = () => false;
 
 type ViewerDialog = 'print' | 'protect' | 'signatures' | 'theme' | 'developer';
 type ViewerPanel = 'outline' | 'thumbnails' | 'colors' | 'comments';
 export type ToolbarSection = 'document' | 'page' | 'search' | 'draw';
 export type ViewerTranslationRequest = {
-  mode?: 'translate' | 'llm';
-  documentId: string;
+  mode: 'translate' | 'llm';
+  text: string;
   anchor: { x: number; y: number };
 };
 
@@ -27,61 +27,22 @@ type ViewerOverlay =
   | null;
 
 type ViewerUiState = {
-  panMode: boolean;
   toolbarSection: ToolbarSection | null;
   overlay: ViewerOverlay;
 };
 
-type ViewerUiCommand =
+const INITIAL_VIEWER_UI: ViewerUiState = {
+  toolbarSection: null,
+  overlay: null,
+};
+
+export type ViewerCommand =
   | { type: 'ui/reset' }
   | { type: 'ui/set-pan'; enabled: boolean }
   | { type: 'ui/set-toolbar-section'; section: ToolbarSection | null }
   | { type: 'ui/toggle-panel'; panel: Extract<ViewerPanel, 'thumbnails' | 'colors'> }
   | { type: 'ui/open-overlay'; overlay: NonNullable<ViewerOverlay> }
-  | { type: 'ui/close-overlay' };
-
-const INITIAL_VIEWER_UI: ViewerUiState = {
-  panMode: false,
-  toolbarSection: null,
-  overlay: null,
-};
-
-function reduceViewerUi(state: ViewerUiState, action: ViewerUiCommand): ViewerUiState {
-  switch (action.type) {
-    case 'ui/reset': return INITIAL_VIEWER_UI;
-    case 'ui/set-pan': return {
-      ...state,
-      panMode: action.enabled,
-      toolbarSection: action.enabled && state.toolbarSection === 'search'
-        ? null
-        : state.toolbarSection,
-    };
-    case 'ui/set-toolbar-section': return {
-      ...state,
-      panMode: action.section === 'search' ? false : state.panMode,
-      toolbarSection: action.section,
-      overlay: action.section === 'search' ? null : state.overlay,
-    };
-    case 'ui/toggle-panel': {
-      const current = state.overlay?.type === 'side-panel' ? state.overlay.panel : null;
-      return {
-        ...state,
-        toolbarSection: state.toolbarSection === 'search' ? null : state.toolbarSection,
-        overlay: current === action.panel
-          ? null
-          : { type: 'side-panel', panel: action.panel },
-      };
-    }
-    case 'ui/open-overlay': return {
-      ...state,
-      toolbarSection: state.toolbarSection === 'search' ? null : state.toolbarSection,
-      overlay: action.overlay,
-    };
-    case 'ui/close-overlay': return { ...state, overlay: null };
-  }
-}
-
-export type ViewerCommand = ViewerUiCommand
+  | { type: 'ui/close-overlay' }
   | { type: 'view/set-presentation'; enabled: boolean }
   | { type: 'navigation/go-to-page'; pageNumber: number }
   | { type: 'navigation/move-pages'; delta: number }
@@ -109,98 +70,111 @@ type ViewerControllerDependencies = {
   exportDocument(): void;
 };
 
-type ViewerCommandContext = ViewerControllerDependencies & {
-  updateUi(command: ViewerUiCommand): void;
-};
-
 function executeViewerCommand(
   command: ViewerCommand,
-  dependencies: ViewerCommandContext,
+  { registry, documentId, stage, saveDocument, exportDocument }: ViewerControllerDependencies,
+  setUi: Dispatch<SetStateAction<ViewerUiState>>,
 ) {
-  const { registry, documentId, updateUi } = dependencies;
-
   // Presentation accepts navigation and exit; reading-only commands must not
   // change the inactive viewport through global keyboard shortcuts.
-  if (dependencies.stage?.getSnapshot().mode === 'presentation'
+  if (stage?.getSnapshot().mode === 'presentation'
     && command.type !== 'view/set-presentation'
     && command.type !== 'ui/reset'
     && !command.type.startsWith('navigation/')
     && !command.type.startsWith('document/')
     && command.type !== 'theme/toggle') return;
 
+  const getInteraction = () => documentId ? registry?.tryCapability(InteractionToken, documentId) : undefined;
+
   switch (command.type) {
     case 'ui/reset':
-      updateUi(command);
+      setUi(INITIAL_VIEWER_UI);
       return;
     case 'ui/set-pan': {
-      const interaction = getAnnotationScope(registry, documentId)?.interaction;
+      const interaction = getInteraction();
       if (command.enabled) interaction?.activateTool('pan');
       else interaction?.activateDefaultTool();
-      updateUi(command);
+      if (command.enabled) {
+        setUi(state => state.toolbarSection === 'search' ? { ...state, toolbarSection: null } : state);
+      }
       return;
     }
-    case 'ui/set-toolbar-section':
-      if (command.section === 'search') {
-        getAnnotationScope(registry, documentId)?.interaction?.activateDefaultTool();
+    case 'ui/set-toolbar-section': {
+      const searching = command.section === 'search';
+      if (searching) {
+        getInteraction()?.activateDefaultTool();
       }
-      updateUi(command);
+      setUi(state => ({
+        ...state,
+        toolbarSection: command.section,
+        overlay: searching ? null : state.overlay,
+      }));
       return;
+    }
     case 'ui/toggle-panel':
+      setUi(state => ({
+        ...state,
+        toolbarSection: state.toolbarSection === 'search' ? null : state.toolbarSection,
+        overlay: state.overlay?.type === 'side-panel' && state.overlay.panel === command.panel
+          ? null
+          : { type: 'side-panel', panel: command.panel },
+      }));
+      return;
     case 'ui/open-overlay':
+      setUi(state => ({
+        ...state,
+        toolbarSection: state.toolbarSection === 'search' ? null : state.toolbarSection,
+        overlay: command.overlay,
+      }));
+      return;
     case 'ui/close-overlay':
-      updateUi(command);
+      setUi(state => state.overlay ? { ...state, overlay: null } : state);
       return;
     case 'navigation/go-to-page':
-      dependencies.stage?.goToPage(command.pageNumber);
+      stage?.goToPage(command.pageNumber);
       return;
     case 'navigation/move-pages':
-      dependencies.stage?.movePages(command.delta);
+      stage?.movePages(command.delta);
       return;
     case 'view/zoom-step':
-      dependencies.stage?.stepZoom(command.direction);
+      stage?.stepZoom(command.direction);
       return;
     case 'view/set-zoom':
-      dependencies.stage?.setZoom(command.level);
+      stage?.setZoom(command.level);
       return;
     case 'view/select-reading-region':
-      updateUi({ type: 'ui/set-pan', enabled: false });
-      updateUi({ type: 'ui/close-overlay' });
-      dependencies.stage?.beginRegionSelection();
+      setUi(state => state.overlay ? { ...state, overlay: null } : state);
+      stage?.beginRegionSelection();
       return;
     case 'view/cancel-reading-region':
-      dependencies.stage?.cancelRegionSelection();
+      stage?.cancelRegionSelection();
       return;
     case 'view/set-presentation':
       if (command.enabled) {
-        updateUi({ type: 'ui/set-pan', enabled: false });
-        updateUi({ type: 'ui/close-overlay' });
-        updateUi({ type: 'ui/set-toolbar-section', section: null });
-        getAnnotationScope(registry, documentId)?.interaction?.activateDefaultTool();
+        setUi(INITIAL_VIEWER_UI);
+        getInteraction()?.activateDefaultTool();
       }
-      dependencies.stage?.setPresentation(command.enabled);
+      stage?.setPresentation(command.enabled);
       return;
     case 'view/toggle-spread':
-      dependencies.stage?.toggleSpread();
+      stage?.toggleSpread();
       return;
     case 'view/set-scroll':
-      dependencies.stage?.setStrategy(command.strategy);
+      stage?.setStrategy(command.strategy);
       return;
     case 'view/rotate':
-      dependencies.stage?.rotate();
+      stage?.rotate();
       return;
     case 'annotation/toggle-tool': {
-      const annotation = getAnnotationScope(registry, documentId);
-      if (!annotation) return;
-      updateUi({ type: 'ui/set-toolbar-section', section: null });
-      updateUi({ type: 'ui/set-pan', enabled: false });
-      const current = annotation.interaction?.getActiveToolId();
-      if (current === command.toolId) annotation.interaction?.activateDefaultTool();
-      else annotation.interaction?.activateTool(command.toolId);
+      if (!getAnnotationCapability(registry, documentId)) return;
+      const interaction = getInteraction();
+      if (interaction?.getActiveToolId() === command.toolId) interaction.activateDefaultTool();
+      else interaction?.activateTool(command.toolId);
+      setUi(state => ({ ...state, toolbarSection: null }));
       return;
     }
     case 'annotation/clear-tool':
-      updateUi({ type: 'ui/set-pan', enabled: false });
-      getAnnotationScope(registry, documentId)?.interaction?.activateDefaultTool();
+      getInteraction()?.activateDefaultTool();
       return;
     case 'annotation/history': {
       const history = documentId ? registry?.tryCapability(HistoryToken, documentId) : null;
@@ -212,27 +186,32 @@ function executeViewerCommand(
       toggleViewerColorMode();
       return;
     case 'document/save':
-      dependencies.saveDocument();
+      saveDocument();
       return;
     case 'document/export':
-      dependencies.exportDocument();
+      exportDocument();
   }
 }
 
 export function useViewerController(dependencies: ViewerControllerDependencies) {
-  const [uiSnapshot, updateUi] = useReducer(reduceViewerUi, INITIAL_VIEWER_UI);
-  const dependenciesRef = useRef<ViewerCommandContext>({ ...dependencies, updateUi });
-  dependenciesRef.current = { ...dependencies, updateUi };
+  const [uiSnapshot, setUi] = useState(INITIAL_VIEWER_UI);
+  const dependenciesRef = useRef(dependencies);
+  dependenciesRef.current = dependencies;
   const dispatch = useCallback<ViewerCommandDispatch>((command) => {
-    executeViewerCommand(command, dependenciesRef.current);
+    executeViewerCommand(command, dependenciesRef.current, setUi);
   }, []);
   const stageSnapshot = useSyncExternalStore(
     dependencies.stage?.subscribe ?? subscribeEmptyView,
     dependencies.stage?.getSnapshot ?? getEmptyView,
   );
-  return {
-    dispatch,
-    uiSnapshot,
-    stageSnapshot,
-  };
+  const interaction = dependencies.documentId
+    ? dependencies.registry?.tryCapability(InteractionToken, dependencies.documentId)
+    : undefined;
+  const getPanMode = useCallback(() => interaction?.getActiveToolId() === 'pan', [interaction]);
+  const panMode = useSyncExternalStore(
+    interaction?.onToolChanged ?? subscribeEmptyView,
+    getPanMode,
+    getNoPan,
+  );
+  return { dispatch, uiSnapshot, stageSnapshot, panMode };
 }

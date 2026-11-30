@@ -1,37 +1,27 @@
 import { useEffect, useState } from 'react';
-import type { Kernel } from '@embedpdf/core';
-import { SelectionToken } from '@embedpdf/plugin-selection';
 import { FloatingPopover } from '../components';
 import { platform } from '#platform';
 import { SelectionLlm } from './selection-llm';
-import { normalizePdfText } from '../shared/utils';
 import type { ViewerTranslationRequest } from '../viewer/viewer-controller';
 import { googleTranslationUrl, isLlmEnabled } from './translation-settings';
 
-type Props = { registry?: Kernel; request: ViewerTranslationRequest; onClose(): void };
+type Props = { request: ViewerTranslationRequest; onClose(): void };
 export function SelectionTranslate(props: Props) {
   return props.request.mode === 'llm' ? <SelectionLlm {...props} /> : <TranslationPopover {...props} />;
 }
 
-function TranslationPopover({ registry, request, onClose }: Props) {
-  const [sourceText, setSourceText] = useState('');
+function TranslationPopover({ request, onClose }: Props) {
+  const sourceText = request.text;
   const [text, setText] = useState('');
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
     const active = new AbortController();
-    setSourceText(''); setText(''); setError(''); setLoading(true);
-    const scope = registry?.tryCapability(SelectionToken, request.documentId);
     void (async () => {
       try {
-        if (!scope) throw new Error('Could not read the selected text.');
-        const parts = await scope.readText();
-        if (active.signal.aborted) return;
-        const selected = normalizePdfText(parts).trim();
-        setSourceText(selected);
         if (!isLlmEnabled(platform.getPreference)) throw new Error('LLM is disabled. Open Google Translate to translate this selection.');
-        const result = await platform.ai.request({ text: selected, task: 'translate' }, active.signal, (reply) => {
+        const result = await platform.ai.request({ text: sourceText, task: 'translate' }, active.signal, (reply) => {
           if (!active.signal.aborted) setText(reply);
         });
         if (active.signal.aborted) return;
@@ -44,7 +34,7 @@ function TranslationPopover({ registry, request, onClose }: Props) {
       }
     })();
     return () => active.abort();
-  }, [registry, request]);
+  }, [sourceText]);
 
   return <FloatingPopover anchor={request.anchor} sideOffset={10} onClose={onClose}
     dismissOnFocusOutside={false} label="Translate" role="dialog"

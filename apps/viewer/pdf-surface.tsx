@@ -1,3 +1,4 @@
+import type { PendingDocument } from './use-document-replacement';
 import { renderEnergyPolicy } from '../renderer/energy-saving';
 import { cloneElement, isValidElement, memo, useEffect, useMemo, type ReactElement } from 'react';
 import type { Engine, Kernel } from '@embedpdf/core';
@@ -20,7 +21,7 @@ import { NativePdfStage } from './native-pdf-stage';
 import { ReadingRegionLayer, ReadingRegionControls } from './reading-region-layer';
 import { createAnnotationPluginConfig } from '../annotations/annotations';
 import { themeAnnotationRenderers, AnnotationThemeStyles } from '../annotations/theme-renderers';
-import { SignatureFallbackLayer } from '../document/signatures/signature-fallback-layer';
+import { SignatureFallbackLayer } from '../document/signatures/signatures';
 import { UnlockDialog } from '../document/protection-dialogs';
 import type { ManagedResource } from '../platform/types';
 import type { ViewerStage } from './viewer-stage';
@@ -73,7 +74,7 @@ function DocumentStatus() {
 type SurfaceProps = {
   engine: Engine;
   registry?: Kernel;
-  pendingDocument?: { documentId: string; stage: ViewerStage; presentationPage: number | null } | null;
+  pendingDocument?: PendingDocument | null;
   panMode: boolean;
   renderThemeVersion: number;
   stage?: ViewerStage | null;

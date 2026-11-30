@@ -29,7 +29,7 @@ import { ExternalChangeDialog } from '../document/external-change-dialog';
 import { ProtectDialog, UnlockDialog } from '../document/protection-dialogs';
 import { ThemeDialog } from '../theme/theme-dialog';
 import { DeveloperDialog } from './developer-dialog';
-import { ContextMenu } from '../selection/context-menu';
+import { ContextMenu } from './context-menu';
 import { Dialog } from '../components';
 import { ViewerFocusContext } from '../components/viewer-focus';
 import { useRenderThemeVersion } from './use-pdf-engine';
@@ -120,6 +120,7 @@ export function ViewerApp({
     dispatch: dispatchCommand,
     uiSnapshot,
     stageSnapshot,
+    panMode,
   } = useViewerController({
     registry,
     documentId,
@@ -143,7 +144,7 @@ export function ViewerApp({
     }, 0);
     return () => window.clearTimeout(timer);
   }, [presentationPage, totalPages]);
-  const { panMode, toolbarSection } = uiSnapshot;
+  const { toolbarSection } = uiSnapshot;
   const sidePanel = uiSnapshot.overlay?.type === 'side-panel' ? uiSnapshot.overlay.panel : null;
   const activeDialog = uiSnapshot.overlay?.type === 'dialog' ? uiSnapshot.overlay.dialog : null;
   const translationRequest = uiSnapshot.overlay?.type === 'translation'
@@ -304,7 +305,7 @@ export function ViewerApp({
       />
       {translationRequest ? (
         <SelectionTranslate
-          registry={registry}
+          key={JSON.stringify([translationRequest.mode, translationRequest.anchor.x, translationRequest.anchor.y, translationRequest.text])}
           request={translationRequest}
           onClose={closeOverlay}
         />

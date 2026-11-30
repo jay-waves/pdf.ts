@@ -5,7 +5,7 @@ import { RadioGroup as RadixRadioGroup } from 'radix-ui';
 import { Button, DialogActions } from '../components';
 import { getDocument } from './viewer-document';
 import styles from '../components/popup-dialog.module.css';
-import { PopupDialog } from '../components/popup-dialog';
+import { PopupDialog } from '../components/dialog';
 import { getErrorMessage } from '../shared/utils';
 
 type PrintMode = 'all' | 'current' | 'custom';

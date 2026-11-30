@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { registerHooks } from 'node:module';
 const hooks = registerHooks({ resolve(specifier, context, nextResolve) {
-  return nextResolve(['./ai-stream', './ai-prompt', './config'].includes(specifier) && context.parentURL?.endsWith('/browser-ai.ts') ? `${specifier}.ts` : specifier, context);
+  return nextResolve(['./ai-stream', './ai-prompt'].includes(specifier) && context.parentURL?.endsWith('/browser-ai.ts') ? `${specifier}.ts` : specifier, context);
 } });
 const { createBrowserAi, AI_STORAGE_KEY } = await import('../apps/ai/browser-ai.ts');
 hooks.deregister();

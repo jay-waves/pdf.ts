@@ -1,10 +1,18 @@
-import { buildLlmPrompt } from "./ai-prompt";
+import { buildLlmPrompt, DEFAULT_AI_PROMPT } from "./ai-prompt";
 import { readAiStream } from './ai-stream';
 import type { AiConfig, AiConfigUpdate, AiRequest, AiService } from './types';
 
-import { createDefaultAiConfig, DEFAULT_AI_PROMPT } from './config';
 
 export const AI_STORAGE_KEY = 'pdf.ts:ai-config';
+
+const createDefaultAiConfig = (): AiConfig => ({
+  model: 'deepseek-flash',
+  baseUrl: 'https://api.deepseek.com',
+  prompt: DEFAULT_AI_PROMPT,
+  apiKeyConfigured: false,
+  rememberApiKey: false,
+  totalTokens: 0,
+});
 
 export function normalizeAiEndpoint(value: string) {
   const url = new URL(value.trim());

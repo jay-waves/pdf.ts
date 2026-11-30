@@ -30,6 +30,11 @@ await withViewer(async (page, errors) => {
   assert.equal(await pan.getAttribute('aria-pressed'), 'false');
   assert.ok(Math.abs(await drag()) < 2, 'Disabling Pan must stop left-button panning on the page');
   await pan.click();
+  await page.keyboard.press('Control+f');
+  await page.getByRole('searchbox', { name: 'Search PDF text' }).waitFor();
+  assert.equal(await page.locator('.viewer.is-pan-mode').count(), 0, 'Find must release the active Pan tool');
+  await page.getByRole('button', { name: 'Back', exact: true }).click();
+  await pan.click();
   assert.ok(await drag() > 80, 'Pan must work again after toggling');
   await page.getByRole('button', { name: 'Page', exact: true }).click();
   assert.equal(await page.locator('.viewer').evaluate(el => el.classList.contains('is-pan-mode')), false);

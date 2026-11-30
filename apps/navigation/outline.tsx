@@ -6,7 +6,7 @@ import { ContextMenu } from 'radix-ui';
 import { ArrowUp, ArrowDown, IndentIncrease, IndentDecrease, Pencil, Plus } from 'lucide-react';
 import type { OutlineItem, OutlineItemRef, PdfLinkTargetWritable } from '@embedpdf/engine-core/runtime';
 import formStyles from '../components/popup-dialog.module.css';
-import { PopupDialog } from '../components/popup-dialog';
+import { PopupDialog } from '../components/dialog';
 import { usePageList } from '@embedpdf/react/runtime';
 import { Button, DialogActions, PanelContent, PanelState } from '../components';
 import type { ViewerStage } from '../viewer/viewer-stage';

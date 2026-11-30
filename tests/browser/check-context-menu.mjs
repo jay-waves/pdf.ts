@@ -19,18 +19,28 @@ try {
   const surface = page.locator('.pdf-page').first();
   const box = await surface.boundingBox();
   const scale = box.width / 612;
-  await page.mouse.move(box.x + 61 * scale, box.y + 85 * scale);
-  await page.mouse.down();
-  await page.mouse.move(box.x + 360 * scale, box.y + 85 * scale, { steps: 20 });
-  await page.mouse.up();
-  await page.waitForFunction(() => document.querySelector('.pdf-selection polygon'));
+  const selectText = async () => {
+    await page.mouse.move(box.x + 61 * scale, box.y + 85 * scale);
+    await page.mouse.down();
+    await page.mouse.move(box.x + 360 * scale, box.y + 85 * scale, { steps: 20 });
+    await page.mouse.up();
+    await page.waitForFunction(() => document.querySelector('.pdf-selection polygon'));
+  };
+  await selectText();
   const menu = page.getByRole('toolbar', { name: 'Text selection actions' });
   const rightClick = () => page.mouse.click(box.x + 125 * scale, box.y + 85 * scale, { button: 'right' });
   await rightClick();
   await menu.waitFor({ state: 'visible' });
   await menu.getByRole('button', { name: 'Copy', exact: true }).click();
   assert.match(await page.evaluate(() => navigator.clipboard.readText()), /Select this PDF text/);
-  // Right-click must preserve the selected range for subsequent actions.
+  // Right-click and Copy preserve the selected range for another action.
+  await rightClick();
+  await menu.getByRole('button', { name: 'LLM', exact: true }).click();
+  const assistant = page.getByRole('dialog', { name: 'Ask LLM', exact: true });
+  assert.match(await assistant.getByRole('textbox', { name: 'Ask', exact: true }).inputValue(), /^> Select this PDF text/);
+  await page.keyboard.press('Escape');
+  await assistant.waitFor({ state: 'hidden' });
+  await selectText();
   await rightClick();
   await menu.waitFor({ state: 'visible' });
   await menu.getByRole('button', { name: 'Highlight', exact: true }).click();

@@ -137,27 +137,18 @@ function ZoomControl({
 }) {
   const portalContainer = usePortalContainer();
   const focusViewer = useViewerFocus();
-  const [draft, setDraft] = useState(`${zoomPercent}%`);
-  const [editing, setEditing] = useState(false);
+  const [draft, setDraft] = useState<string | null>(null);
   const cancelBlurRef = useRef(false);
-
-  useEffect(() => {
-    if (!editing) setDraft(`${zoomPercent}%`);
-  }, [editing, zoomPercent]);
+  const displayedZoom = `${zoomPercent}%`;
 
   const commit = () => {
-    setEditing(false);
+    setDraft(null);
     if (cancelBlurRef.current) {
       cancelBlurRef.current = false;
-      setDraft(`${zoomPercent}%`);
       return;
     }
-    const percent = Number(draft.trim().replace(/%$/, ''));
-    if (!Number.isFinite(percent) || percent <= 0) {
-      setDraft(`${zoomPercent}%`);
-      return;
-    }
-    onPercentChange(percent);
+    const percent = Number((draft ?? displayedZoom).trim().replace(/%$/, ''));
+    if (Number.isFinite(percent) && percent > 0) onPercentChange(percent);
   };
 
   return (
@@ -167,10 +158,10 @@ function ZoomControl({
         aria-label="Zoom percentage"
         disabled={disabled}
         inputMode="decimal"
-        value={draft}
+        value={draft ?? displayedZoom}
         onChange={(event) => setDraft(event.currentTarget.value)}
         onFocus={(event) => {
-          setEditing(true);
+          setDraft(displayedZoom);
           event.currentTarget.select();
         }}
         onBlur={commit}

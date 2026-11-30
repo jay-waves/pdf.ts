@@ -1,8 +1,6 @@
 import { getSharedDocumentClient } from '../engine/shared-document-client';
 import { energySavingStore, energySavingEnabled, setEnergySaving } from '../renderer/energy-saving';
-import { SettingsToggle } from './settings-toggle';
-import { isLlmEnabled, LLM_ENABLED_PREFERENCE } from '../selection/translation-settings';
-import { platform } from '#platform';
+import { AssistantSettings, SettingsToggle } from './assistant-settings';
 import { useEffect, useRef, useState } from 'react';
 import { useStore } from 'zustand';
 import type { Kernel } from '@embedpdf/core';
@@ -23,12 +21,10 @@ import {
   describeFallbackFont,
   describeFontCharset,
   PDFIUM_FONT_FALLBACK_INFO,
-  type PdfFontDiagnostic,
-} from '../fonts';
+} from '../fonts/catalog';
+import type { PdfFontDiagnostic } from '../fonts/types';
 import type { Engine } from '@embedpdf/engine-core/runtime';
 import { formatStartupDiagnostics, startupLogStore } from './startup-log';
-import { LlmSettings } from './llm-settings';
-import { TranslatorSettings } from './translator-settings';
 import styles from './developer-dialog.module.css';
 import { SettingsCard } from '../components/settings-card';
 
@@ -73,11 +69,6 @@ export function DeveloperDialog({
   engine: Engine;
   onClose(): void;
 }) {
-  const [llmEnabled, setLlmEnabled] = useState(() => isLlmEnabled(platform.getPreference));
-  const toggleLlm = (enabled: boolean) => {
-    platform.setPreference(LLM_ENABLED_PREFERENCE, String(enabled));
-    setLlmEnabled(enabled);
-  };
   const [fontDiagnostics, setFontDiagnostics] = useState<PdfFontDiagnostic[]>([]);
   const [metadata, setMetadata] = useState<DocumentMetadata | null>(null);
   const [metadataError, setMetadataError] = useState('');
@@ -229,8 +220,7 @@ export function DeveloperDialog({
           </dl>
         </SettingsCard>
 
-        <LlmSettings enabled={llmEnabled} onEnabledChange={toggleLlm} />
-        <TranslatorSettings llmEnabled={llmEnabled} />
+        <AssistantSettings />
       </PanelContent>
     </Dialog>
   );

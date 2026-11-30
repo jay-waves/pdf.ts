@@ -61,7 +61,7 @@ function setup(t, saved, deferredRead, restore = true, opening = Promise.resolve
   };
   const dispose = installReadingHistory(stage, 'test-document', restore);
   t.after(() => { dispose(); if (previousDocument) Object.defineProperty(globalThis, 'document', previousDocument); else delete globalThis.document; if (previous) Object.defineProperty(globalThis, 'window', previous); else delete globalThis.window; });
-  layoutReady();
+  layoutReady(100, true);
   return { stage, writes, timers, events, dispose,
     move(value) { viewpoint = value; cameraListeners.forEach(listener => listener()); },
     setSelection() { snapshot = { ...snapshot, selectingRegion: true }; emit(); } };

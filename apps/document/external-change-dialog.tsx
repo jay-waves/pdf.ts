@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { Button, DialogActions } from '../components';
 import { getErrorMessage } from '../shared/utils';
 import styles from '../components/popup-dialog.module.css';
-import { PopupDialog } from '../components/popup-dialog';
+import { PopupDialog } from '../components/dialog';
 
 export function ExternalChangeDialog({
   open,

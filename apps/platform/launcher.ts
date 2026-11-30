@@ -87,42 +87,37 @@ class PdfLauncherSession {
   }
 
   watchForChanges(listener: (change: ExternalDocumentChange) => void) {
-    let active = true;
+    const lifetime = new AbortController();
+    const { signal } = lifetime;
     let checking = false;
-    let controller: AbortController | null = null;
-    let candidateVersion = '';
-    let candidateSize = 0;
+    let candidate: { version: string; size: number } | null = null;
     const check = async () => {
-      if (!active || checking || this.writeInProgress || this.sharedSave?.saving || document.visibilityState === 'hidden') return;
+      if (signal.aborted || checking || this.writeInProgress || this.sharedSave?.saving || document.visibilityState === 'hidden') return;
       checking = true;
-      controller = new AbortController();
       try {
         const response = await fetch(this.resourceUrl, {
           method: 'HEAD',
           cache: 'no-store',
-          signal: controller.signal,
+          signal,
         });
-        if (!active || !response.ok || this.sharedSave?.saving) return;
+        if (signal.aborted || !response.ok || this.sharedSave?.saving) return;
         const version = stripEtag(response.headers.get('ETag'));
         const size = Number(response.headers.get('Content-Length'));
         if (!version || version === (this.sharedSave?.diskVersion ?? this.version) || version === this.pendingExternalVersion
           || !Number.isSafeInteger(size) || size <= 0) {
-          candidateVersion = '';
-          candidateSize = 0;
+          candidate = null;
           return;
         }
 
         // In-place writers can expose a transient, incomplete PDF. Require the
         // same fingerprint on two consecutive checks before attempting reload.
-        if (version !== candidateVersion || size !== candidateSize) {
-          candidateVersion = version;
-          candidateSize = size;
+        if (candidate?.version !== version || candidate.size !== size) {
+          candidate = { version, size };
           return;
         }
 
         this.pendingExternalVersion = version;
-        candidateVersion = '';
-        candidateSize = 0;
+        candidate = null;
         const url = new URL(this.resourceUrl);
         url.searchParams.set('version', version);
         listener({
@@ -135,20 +130,14 @@ class PdfLauncherSession {
       } catch {
         // The launcher may be briefly unavailable while waking or shutting down.
       } finally {
-        controller = null;
         checking = false;
       }
     };
-    const timer = window.setInterval(() => void check(), 1_000);
-    const onVisibilityChange = () => {
-      if (document.visibilityState === 'visible') void check();
-    };
-    document.addEventListener('visibilitychange', onVisibilityChange);
+    const timer = window.setInterval(check, 1_000);
+    document.addEventListener('visibilitychange', check, { signal });
     return () => {
-      active = false;
-      controller?.abort();
+      lifetime.abort();
       window.clearInterval(timer);
-      document.removeEventListener('visibilitychange', onVisibilityChange);
     };
   }
 

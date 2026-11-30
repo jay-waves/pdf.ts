@@ -5,7 +5,7 @@ import { getSharedDocumentClient } from '../engine/shared-document-client';
 import { Button, Dialog, DialogActions } from '../components';
 import { getErrorMessage } from '../shared/utils';
 import styles from '../components/popup-dialog.module.css';
-import { PopupDialog } from '../components/popup-dialog';
+import { PopupDialog } from '../components/dialog';
 
 export function ProtectDialog({ registry, documentId, open, onClose }: {
   registry?: Kernel;

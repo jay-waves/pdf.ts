@@ -3,7 +3,7 @@ import { usePdfEngine } from './use-pdf-engine';
 import { platform } from '#platform';
 import type { ManagedResource, PlatformDocument } from '../platform/types';
 import { LoadingStatus, VIEWER_STATUS_CLASS } from './pdf-surface';
-import { PDFIUM_FONT_FALLBACK } from '../fonts';
+import { PDFIUM_FONT_FALLBACK } from '../fonts/catalog';
 import { beginStartupLog, completeStartupLog, failStartupLog, writeStartupInfo, writeStartupLogOnce } from './startup-log';
 import { ViewerApp } from './viewer-app';
 import { Welcome } from './welcome';

@@ -9,7 +9,7 @@ import {
 } from './theme';
 import styles from './theme-dialog.module.css';
 import formStyles from '../components/popup-dialog.module.css';
-import { PopupDialog } from '../components/popup-dialog';
+import { PopupDialog } from '../components/dialog';
 
 const LIGHT_THEME_OPTIONS = getViewerThemeOptions('light');
 const DARK_THEME_OPTIONS = getViewerThemeOptions('dark');

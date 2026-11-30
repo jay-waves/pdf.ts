@@ -1,4 +1,4 @@
-import type { HTMLAttributes, ReactNode } from 'react';
+import type { ComponentProps, HTMLAttributes, ReactNode } from 'react';
 import { Dialog as RadixDialog } from 'radix-ui';
 import { ViewerFocusContext, useViewerFocus } from './viewer-focus';
 
@@ -65,4 +65,8 @@ export function Dialog({
 
 export function DialogActions({ className = '', ...props }: HTMLAttributes<HTMLDivElement>) {
   return <div className={`flex justify-end gap-2 ${className}`.trim()} {...props} />;
+}
+
+export function PopupDialog(props: ComponentProps<typeof Dialog>) {
+  return <Dialog {...props} variant="popup" titleVariant="popup" />;
 }

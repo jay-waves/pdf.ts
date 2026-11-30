@@ -19,6 +19,9 @@ try {
   const zoom = page.locator('[aria-label="Zoom percentage"]');
   await zoom.fill('125'); await zoom.press('Enter');
   await page.waitForFunction(() => document.querySelector('[aria-label="Zoom percentage"]')?.value === '125%');
+  await zoom.fill('200');
+  await zoom.press('Escape');
+  assert.equal(await zoom.inputValue(), '125%', 'Escape must discard the zoom draft');
   await page.mouse.move(640, 880);
   await page.getByRole('button', { name: 'Open outline', exact: true }).click();
   await page.getByRole('button', { name: 'Nested Section', exact: false }).waitFor();

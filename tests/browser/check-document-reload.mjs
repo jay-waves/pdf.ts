@@ -123,14 +123,23 @@ try {
   protectedUpdate = true; version = 6;
   await page.getByRole('dialog', { name: 'Password required' }).waitFor({ timeout: 20000 });
   assert.equal(await activeId(), unencryptedId);
+
+  // Let the watcher confirm a newer revision while the first unlock is pending.
+  version = 7;
+  const queuedRevision = Buffer.concat([encrypted, Buffer.from(`\n% revision ${version}\n`)]);
+  const queuedEtag = `"${createHash('sha256').update(queuedRevision).digest('hex')}"`;
+  for (let check = 0; check < 3; check++) {
+    await page.waitForResponse(response => response.request().method() === 'HEAD'
+      && response.url().endsWith('/api/documents/reload-test') && response.headers().etag === queuedEtag);
+  }
+
   await page.getByRole('button', { name: 'Cancel', exact: true }).click();
   await page.getByRole('dialog', { name: 'Password required' }).waitFor({ state: 'hidden' });
   assert.equal(await activeId(), unencryptedId);
-  version = 7;
   await page.getByRole('dialog', { name: 'Password required' }).waitFor({ timeout: 20000 });
   await page.locator('input[type="password"]').fill('secret');
   await page.getByRole('button', { name: 'Open PDF', exact: true }).click();
   await page.waitForFunction(old => document.querySelector('[data-pdf-document-layer][aria-hidden="false"]')?.dataset.pdfDocumentLayer !== old, unencryptedId, { timeout: 25000 });
-  console.log('PASS: protected replacement can be cancelled or unlocked while retaining the old view.');
+  console.log('PASS: cancelling a protected reload releases the queued revision and retains the old view until unlock.');
   console.log('PASS: background replacement, scroll retained, invalid update preserves old document, retry succeeds, no blank frames:', samples);
 } finally { await browser.close(); }

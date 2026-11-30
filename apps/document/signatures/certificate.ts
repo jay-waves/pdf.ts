@@ -49,7 +49,6 @@ interface SignatureVerificationWork {
 const CONTENT_TYPE_ATTRIBUTE = '1.2.840.113549.1.9.3';
 const MESSAGE_DIGEST_ATTRIBUTE = '1.2.840.113549.1.9.4';
 const RSA_ENCRYPTION = '1.2.840.113549.1.1.1';
-const certificateInfoCache = new WeakMap<ArrayBuffer, SignatureCertificateInfo | null>();
 
 const HASH_FACTORIES: Record<string, () => Promise<IHasher>> = {
   '1.3.14.3.2.26': createSHA1,
@@ -144,28 +143,36 @@ function toCertificateInfo(certificate: Certificate): SignatureCertificateInfo {
   };
 }
 
-const parsedSignatures = new WeakMap<ArrayBuffer, { signedData: SignedData; certificate: ReturnType<typeof findSignerCertificate> }>();
+type SignatureInspection =
+  | { signedData: SignedData; certificate: Certificate | null }
+  | { error: unknown };
 
-function readSignature(contents: ArrayBuffer) {
-  const cached = parsedSignatures.get(contents);
+const signatureCache = new WeakMap<ArrayBuffer, SignatureInspection>();
+
+function readSignature(contents: ArrayBuffer): SignatureInspection {
+  const cached = signatureCache.get(contents);
   if (cached) return cached;
-  const signedData = parseSignedData(contents);
-  const parsed = { signedData, certificate: findSignerCertificate(signedData) };
-  parsedSignatures.set(contents, parsed);
-  return parsed;
+
+  let result: SignatureInspection;
+  try {
+    const signedData = parseSignedData(contents);
+    const certificate = findSignerCertificate(signedData);
+    result = { signedData, certificate };
+  } catch (error) {
+    console.info('[pdf-ts] unable to parse signature certificate', error);
+    result = { error };
+  }
+  signatureCache.set(contents, result);
+  return result;
 }
 
 export function getSignatureCertificateInfo(contents: ArrayBuffer): SignatureCertificateInfo | null {
-  const cached = certificateInfoCache.get(contents);
-  if (cached !== undefined || certificateInfoCache.has(contents)) return cached ?? null;
+  const result = readSignature(contents);
+  if ('error' in result || !result.certificate) return null;
   try {
-    const certificate = readSignature(contents).certificate;
-    const info = certificate ? toCertificateInfo(certificate) : null;
-    certificateInfoCache.set(contents, info);
-    return info;
+    return toCertificateInfo(result.certificate);
   } catch (error) {
-    console.info('[pdf-ts] unable to parse signature certificate', error);
-    certificateInfoCache.set(contents, null);
+    console.info('[pdf-ts] unable to format signature certificate', error);
     return null;
   }
 }
@@ -207,7 +214,9 @@ function getMessageDigest(signedData: SignedData) {
 }
 
 async function createVerificationWork(signature: PdfSignatureObject, index: number) {
-  const { signedData, certificate } = readSignature(signature.contents);
+  const result = readSignature(signature.contents);
+  if ('error' in result) throw result.error;
+  const { signedData, certificate } = result;
   const signerInfo = signedData.signerInfos[0];
   if (!signerInfo || !certificate) throw new Error('The signer certificate is unavailable.');
   const createHasher = HASH_FACTORIES[signerInfo.digestAlgorithm.algorithmId];
